@@ -291,6 +291,16 @@ describe('runbook freshness report (check_runbook_freshness)', () => {
     expect(report.verdict).toContain('Components in scope: core-api');
   });
 
+  it('does not deny or pass components when only some work items could be read', () => {
+    const partial = assess(healthyContext({ coverage: coverageAll('complete', { issues: 'partial' }) }));
+    expect(toRunbookPayload(partial, 90, 'billing')).toMatchObject({ status: 'UNVERIFIED', verdict: expect.stringContaining('not all work items') });
+    expect(toRunbookPayload(partial, 90).status).toBe('UNVERIFIED');
+    expect(toRunbookPayload(partial, 90, 'core-api').status).toBe('PASS');
+
+    const unread = assess(healthyContext({ issues: [], dependencies: [], documents: [], coverage: coverageAll('complete', { issues: 'error' }) }));
+    expect(unread.findings.some((f) => f.fingerprint.startsWith('missing_runbook:release'))).toBe(false);
+  });
+
   it('finds a stale runbook for a component even when stored document lists were trimmed', () => {
     const a = assess(healthyContext({ documents: [runbook('rb-core', ['core-api'], 200)] }));
     const report = toRunbookPayload({ ...a, entities: { ...a.entities, documents: [] } }, 90, 'core-api');

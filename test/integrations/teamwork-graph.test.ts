@@ -67,6 +67,22 @@ describe('Teamwork Graph client', () => {
     expect(result.nodes).toEqual([]);
     expect(sleeps).toEqual([2000]);
   });
+
+  it('does not wait out a rate limit that would overrun the time budget', async () => {
+    let calls = 0;
+    const sleeps: number[] = [];
+    const fetcher = new FakeFetcher({
+      twg: () => {
+        calls++;
+        return jsonResponse(429, {}, { 'Retry-After': '2' });
+      },
+    });
+    const client = new TeamworkGraphClient(fetcher, { ...noWaitRetry(sleeps), remainingMs: () => 3_000 });
+    const error = await client.collectConnection(PULL_REQUESTS_QUERY, { id: 'ari' }, 'jiraWorkItemLinkedExternalPullRequests').catch((e) => e);
+    expect(error).toMatchObject({ status: 429 });
+    expect(calls).toBe(1);
+    expect(sleeps).toEqual([]);
+  });
 });
 
 describe('Teamwork Graph collector', () => {
@@ -144,5 +160,29 @@ describe('Teamwork Graph collector', () => {
     const collector = new TeamworkGraphCollector(new TeamworkGraphClient(new FakeFetcher({}), noWaitRetry()), { ...options(), cloudId: undefined });
     const signals = await collector.collect(issues);
     expect(signals.coverage.every((c) => c.state === 'unavailable')).toBe(true);
+  });
+
+  it('stops starting lookups when the time budget runs low and reports the coverage as partial', async () => {
+    const fetcher = new FakeFetcher({
+      twg: (query) =>
+        jsonResponse(200, { data: { [query.includes('PullRequests') ? 'jiraWorkItemLinkedExternalPullRequests' : 'jiraWorkItemLinkedExternalDeployments']: connection([]) } }),
+    });
+    let checks = 0;
+    const remainingMs = () => (++checks <= 2 ? 10_000 : 1_000);
+    const collector = new TeamworkGraphCollector(new TeamworkGraphClient(fetcher, noWaitRetry()), { ...options(), concurrency: 1, remainingMs });
+    const signals = await collector.collect(issues);
+    expect(fetcher.calls).toHaveLength(2);
+    const pr = signals.coverage.find((c) => c.category === 'pullRequests');
+    expect(pr?.state).toBe('partial');
+    expect(pr?.message).toContain('time limit for this request was reached after 1 of 2 work items');
+    expect(signals.warnings).toContain('2 Teamwork Graph lookups did not run because the time limit for this request was reached.');
+  });
+
+  it('marks development signals unavailable when no time is left to query them', async () => {
+    const fetcher = new FakeFetcher({});
+    const collector = new TeamworkGraphCollector(new TeamworkGraphClient(fetcher, noWaitRetry()), { ...options(), remainingMs: () => 0 });
+    const signals = await collector.collect(issues);
+    expect(fetcher.calls).toHaveLength(0);
+    expect(signals.coverage.find((c) => c.category === 'deployments')).toMatchObject({ state: 'unavailable', message: expect.stringContaining('time limit') });
   });
 });

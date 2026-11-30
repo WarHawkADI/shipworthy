@@ -35,6 +35,8 @@ export interface RetryOptions {
   baseDelayMs: number;
   maxDelayMs: number;
   sleep: (ms: number) => Promise<void>;
+  /** Time left in the invocation's budget. Retries that would sleep past it are skipped. */
+  remainingMs?: () => number;
 }
 
 export const DEFAULT_RETRY: RetryOptions = {
@@ -43,6 +45,9 @@ export const DEFAULT_RETRY: RetryOptions = {
   maxDelayMs: 5_000,
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 };
+
+/** Time kept free after a retry sleep so the retried request and the response can still complete. */
+const RETRY_RESERVE_MS = 2_000;
 
 /** Parse a Retry-After header given in seconds or as an HTTP date. */
 export function retryAfterMs(header: string | null, now: number = Date.now()): number | undefined {
@@ -56,7 +61,10 @@ export function retryAfterMs(header: string | null, now: number = Date.now()): n
 
 /**
  * Retry rate-limited (429) and temporarily unavailable (503) responses with
- * exponential backoff, honouring Retry-After when present.
+ * exponential backoff, honouring Retry-After when present. When a time budget is
+ * set, a retry that would not finish within it is skipped and the throttled
+ * response is returned, so the caller can report partial evidence instead of the
+ * platform stopping the invocation.
  */
 export async function requestWithRetry(
   send: () => Promise<HttpResponseLike>,
@@ -68,6 +76,7 @@ export async function requestWithRetry(
     if (!shouldRetry(response.status) || attempt >= options.maxRetries) return response;
     const backoff = options.baseDelayMs * 2 ** attempt;
     const wait = Math.min(options.maxDelayMs, retryAfterMs(response.headers.get('Retry-After')) ?? backoff);
+    if (options.remainingMs && options.remainingMs() - wait < RETRY_RESERVE_MS) return response;
     await options.sleep(wait);
   }
 }

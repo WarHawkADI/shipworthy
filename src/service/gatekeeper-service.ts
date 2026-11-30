@@ -2,6 +2,7 @@ import { assessRelease, refreshAssessment, summarizeAssessment } from '../core/a
 import { computeDelta } from '../core/delta';
 import { buildIssueRiskView, isIssueScopeCapped, wasIssueAssessed } from '../core/issue-risk';
 import { resolvePolicy, type PolicyOverrides } from '../core/policy';
+import { matchFindings, projectionInput, projectOutcome } from '../core/what-if';
 import { DEMO_PROJECT_KEY, DEMO_PROJECT_NAME, findDemoPatch } from '../integrations/demo/dataset';
 import { RUNBOOK_LABEL_PATTERN } from '../integrations/confluence/runbook-label';
 import type { ContextProvider } from '../integrations/types';
@@ -18,6 +19,7 @@ import { DemoStateRepository } from '../storage/demo-state';
 import type { KeyValueStore } from '../storage/kv';
 import { SettingsRepository, type AppSettings } from '../storage/settings';
 import { minutesBetween, parseDate } from '../utils/time';
+import { round1 } from '../utils/text';
 import type {
   AssessmentResponse,
   BootstrapResponse,
@@ -30,6 +32,7 @@ import type {
   ReleaseListItem,
   ReleaseListResponse,
   Viewer,
+  WhatIfResponse,
 } from './contracts';
 import { demoPatchCatalog } from './demo-catalog';
 
@@ -60,6 +63,8 @@ export interface AssessOptions {
 /** A forced re-assessment within this window returns the assessment that was just produced. */
 const REASSESS_THROTTLE_SECONDS = 15;
 const DECISION_EVIDENCE_MAX_AGE_MINUTES = 60;
+/** A what-if reuses the assessment the user is looking at instead of collecting new evidence. */
+const WHAT_IF_MAX_AGE_MINUTES = 24 * 60;
 const LIST_STALE_MINUTES = 24 * 60;
 
 const DECISION_PERMISSIONS: readonly DecisionPermission[] = ['EDIT_ISSUES', 'ADMINISTER_PROJECTS'];
@@ -312,18 +317,52 @@ export class GatekeeperService {
     } else if (options.assessIfMissing) {
       const tooOld =
         !assessment || (options.maxAgeMinutes !== undefined && ageMinutes(assessment.assessedAt, this.now()) > options.maxAgeMinutes);
-      // A cached assessment that never saw this work item (for example, it joined the release later) cannot
-      // describe its risk. Re-collecting cannot help when the scope was capped at the analysis limit.
-      const missesIssue = assessment !== undefined && !wasIssueAssessed(assessment, key) && !isIssueScopeCapped(assessment);
       if (tooOld) {
         assessment = (await this.assess(mode, lookup.projectKey, selected.id, { maxAgeMinutes: options.maxAgeMinutes })).assessment;
-      } else if (missesIssue) {
+      } else if (assessment && !wasIssueAssessed(assessment, key) && !isIssueScopeCapped(assessment)) {
+        // A cached assessment that never saw this work item (for example, it joined the release later) cannot
+        // describe its risk. Re-collecting cannot help when the scope was capped at the analysis limit.
         assessment = (await this.assess(mode, lookup.projectKey, selected.id, { force: true, throttle: true })).assessment;
       }
     }
     if (!assessment) return { mode, issueKey, releases, selectedReleaseId: selected.id, needsAssessment: true };
     const refreshed = refreshAssessment(assessment, this.now(), await this.policy());
     return { mode, issueKey, releases, selectedReleaseId: selected.id, view: buildIssueRiskView(refreshed, key, lookup.issue) };
+  }
+
+  /**
+   * Deterministic what-if: the projected score and verdict if the referenced
+   * findings were resolved, computed by the same engine with today's evidence.
+   * References are finding ids, plan step ids or primary entity keys.
+   */
+  async simulateFixes(
+    mode: DataSourceMode,
+    projectKeyInput: string | undefined,
+    releaseId: string,
+    references: string[],
+    options: { maxAgeMinutes?: number } = {},
+  ): Promise<WhatIfResponse> {
+    const { assessment } = await this.assess(mode, projectKeyInput, releaseId, { maxAgeMinutes: options.maxAgeMinutes ?? WHAT_IF_MAX_AGE_MINUTES });
+    const { matches, unmatched } = matchFindings(assessment.findings, references);
+    const resolved = new Set(matches.flatMap((m) => m.findings.map((f) => f.fingerprint)));
+    return {
+      mode,
+      release: assessment.release,
+      assessmentId: assessment.assessmentId,
+      assessedAt: assessment.assessedAt,
+      current: {
+        score: assessment.score,
+        riskLevel: assessment.riskLevel,
+        status: assessment.readiness.status,
+        remainingGates: assessment.gatingFingerprints.length,
+      },
+      projected: projectOutcome(projectionInput(assessment), resolved, await this.policy()),
+      resolved: matches.map((m) => ({
+        reference: m.reference,
+        findings: m.findings.map((f) => ({ id: f.fingerprint, title: f.title, points: round1(f.contribution), gating: f.gating })),
+      })),
+      unmatched,
+    };
   }
 
   async listDecisions(mode: DataSourceMode, projectKeyInput: string | undefined, releaseId: string): Promise<DecisionRecord[]> {

@@ -116,6 +116,26 @@ describe('Release Gatekeeper UI', () => {
     expect(screen.getByText(/evidence digest/)).toBeInTheDocument();
   });
 
+  it('shows the path to Go and a live what-if computed by the engine', async () => {
+    const user = await openDemoDashboard();
+    await user.click(screen.getByRole('button', { name: 'Investigate v2.4.0' }));
+    await screen.findByRole('heading', { name: /No-Go:/ });
+    await user.click(screen.getByRole('tab', { name: /Remediation plan/ }));
+
+    const path = screen.getByRole('region', { name: 'Path to Go' });
+    expect(path).toHaveTextContent(/Complete steps 1–3 to reach Go with conditions \(projected risk 23\), and steps 1–5 to reach Go/);
+    expect(screen.getByText(/After step 3, the release is projected to be/)).toBeInTheDocument();
+
+    await user.click(within(path).getByRole('button', { name: 'Select steps 1–3' }));
+    const whatIf = await screen.findByRole('region', { name: 'What-if result' });
+    await waitFor(() => expect(whatIf).toHaveTextContent(/Risk 91 → 23/));
+    expect(within(whatIf).getByText('Go with conditions')).toBeInTheDocument();
+    expect(whatIf).toHaveTextContent('No release blockers left');
+
+    await user.click(within(whatIf).getByRole('button', { name: 'Clear' }));
+    expect(screen.queryByRole('region', { name: 'What-if result' })).not.toBeInTheDocument();
+  });
+
   it('returns from a work item to the release it was opened from', async () => {
     const user = await openDemoDashboard();
     await user.click(screen.getByRole('button', { name: 'Investigate v2.4.0' }));

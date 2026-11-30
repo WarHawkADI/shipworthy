@@ -217,6 +217,17 @@ describe('storage size guard', () => {
     expect(await repo.getLatest(scope, 'REL', '10001')).toBeUndefined();
   });
 
+  it('ignores assessments stored by an earlier version of the app', async () => {
+    const store = new MemoryKeyValueStore();
+    const repo = new AssessmentRepository(store);
+    const a = assessRelease(healthyContext(), { now: NOW });
+    await repo.save({ mode: 'demo' }, a, summarizeAssessment(a));
+    const key = buildKey('assessment', 'demo', 'shared', 'REL', '10001');
+    const { scopeIssueKeys: _keys, scopeComponentNames: _names, ...legacy } = (await store.get<typeof a>(key))!;
+    await store.set(key, { ...legacy, schemaVersion: 1 });
+    expect(await repo.getLatest({ mode: 'demo' }, 'REL', '10001')).toBeUndefined();
+  });
+
   it('fails with an actionable error when a release exceeds even split storage', async () => {
     const repo = new AssessmentRepository(new MemoryKeyValueStore(), { valueBytes: 20_000, maxFindingParts: 2 });
     const big = hugeAssessment(150, 40, 50);

@@ -13,6 +13,7 @@ export type {
   PublicSettings,
   ReleaseListItem,
   ReleaseListResponse,
+  WhatIfResponse,
 } from '../../../src/service/contracts';
 export type { DemoPatchInfo } from '../../../src/service/demo-catalog';
 export type {
@@ -20,6 +21,7 @@ export type {
   AssessmentSummary,
   CategoryScore,
   Confidence,
+  ProjectedOutcome,
   Recommendation,
   ReadinessStatus,
   ReleaseAssessment,

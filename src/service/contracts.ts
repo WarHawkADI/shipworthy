@@ -1,4 +1,4 @@
-import type { AssessmentSummary, ReleaseAssessment } from '../models/assessment';
+import type { AssessmentSummary, ProjectedOutcome, ReleaseAssessment } from '../models/assessment';
 import type { DataSourceMode } from '../models/common';
 import type { DecisionChannel, DecisionRecord, ReleaseDecisionValue } from '../models/decision';
 import type { ScoringPolicy } from '../models/policy';
@@ -101,6 +101,19 @@ export interface RecordDecisionRequest {
   decision: ReleaseDecisionValue;
   justification: string;
   channel: DecisionChannel;
+}
+
+/** Deterministic what-if: the projected result if the referenced findings were resolved. */
+export interface WhatIfResponse {
+  mode: DataSourceMode;
+  release: ReleaseSummary;
+  assessmentId: string;
+  assessedAt: string;
+  current: ProjectedOutcome;
+  projected: ProjectedOutcome & { headline: string };
+  resolved: Array<{ reference: string; findings: Array<{ id: string; title: string; points: number; gating: boolean }> }>;
+  /** References that matched no finding. */
+  unmatched: string[];
 }
 
 export interface DemoStateResponse {

@@ -113,6 +113,31 @@ export function parsePatchId(value: Unknown): string {
   return s;
 }
 
+const MAX_REFERENCES = 50;
+const MAX_REFERENCE_LENGTH = 200;
+
+/**
+ * A list of finding references for a what-if: an array of strings (UI) or one
+ * string separated by commas, semicolons or new lines (LLM tools).
+ */
+export function parseReferenceList(value: Unknown, field = 'fixes'): string[] {
+  const items = Array.isArray(value) ? value : typeof value === 'string' ? value.split(/[,;\n]/) : undefined;
+  if (!items) throw new ValidationError(`${field} must be a list of finding ids, work item keys, CVE ids or component names`, field);
+  const references = [
+    ...new Set(
+      items.map((item) => {
+        if (typeof item !== 'string') throw new ValidationError(`${field} must contain text only`, field);
+        const reference = sanitizeText(item);
+        if (reference.length > MAX_REFERENCE_LENGTH) throw new ValidationError(`An entry in ${field} is too long`, field);
+        return reference;
+      }),
+    ),
+  ].filter(Boolean);
+  if (references.length === 0) throw new ValidationError(`${field} must name at least one fix`, field);
+  if (references.length > MAX_REFERENCES) throw new ValidationError(`${field} can name at most ${MAX_REFERENCES} fixes`, field);
+  return references;
+}
+
 /** Resolver payloads must be plain objects; anything else is rejected. */
 export function asPayload(value: Unknown): Record<string, unknown> {
   if (value === undefined || value === null) return {};

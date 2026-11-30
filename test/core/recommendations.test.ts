@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { toBlastRadiusPayload } from '../../src/core/agent-views';
 import { assessRelease } from '../../src/core/assessment';
 import { buildIssueRiskView } from '../../src/core/issue-risk';
-import { blocker, component, healthyContext, issue, NOW, pullRequest, runbook, vulnerability } from '../fixtures/context';
+import { DEFAULT_POLICY } from '../../src/core/policy';
+import { matchFindings, projectionInput, projectOutcome } from '../../src/core/what-if';
+import { blocker, component, coverageAll, healthyContext, issue, NOW, pullRequest, runbook, vulnerability } from '../fixtures/context';
 
 const risky = () =>
   assessRelease(
@@ -53,6 +56,52 @@ describe('recommendations', () => {
   });
 });
 
+describe('what-if projections', () => {
+  it('projects the path to Go by re-scoring every step, so caps are respected', () => {
+    const a = risky();
+    const [first, second] = a.recommendations;
+    expect([first?.title, second?.title].sort()).toEqual(['Resolve OPS-1', 'Resolve OPS-2']);
+    // Each blocker alone removes 18 of the capped 40 points, but fixing both removes all 40.
+    expect(first?.projectedAfter).toMatchObject({ score: a.score - 18, status: 'NO_GO', remainingGates: 1 });
+    expect(second?.projectedAfter?.score).toBe(a.score - 40);
+    expect(second?.projectedAfter?.remainingGates).toBe(0);
+    expect(second?.projectedAfter?.status).not.toBe('NO_GO');
+    const scores = a.recommendations.map((r) => r.projectedAfter?.score ?? 0);
+    expect(scores).toEqual([...scores].sort((x, y) => y - x));
+    expect(scores.at(-1)).toBe(0);
+  });
+
+  it('reproduces the assessment exactly when nothing is resolved', () => {
+    const a = risky();
+    expect(projectOutcome(projectionInput(a), new Set(), DEFAULT_POLICY)).toMatchObject({
+      score: a.score,
+      status: a.readiness.status,
+      remainingGates: a.gatingFingerprints.length,
+    });
+  });
+
+  it('matches references by finding id, plan step id or primary entity key, and reports the rest', () => {
+    const a = risky();
+    const vulnerabilityId = a.findings.find((f) => f.kind === 'open_vulnerability')?.fingerprint;
+    const { matches, unmatched } = matchFindings(a.findings, ['ops-1', 'rec-open_blocker:OPS-2', 'CVE-2026-5', 'nothing-here']);
+    expect(matches.map((m) => [m.reference, m.findings.map((f) => f.fingerprint)])).toEqual([
+      ['ops-1', ['open_blocker:OPS-1']],
+      ['rec-open_blocker:OPS-2', ['open_blocker:OPS-2']],
+      ['CVE-2026-5', [vulnerabilityId]],
+    ]);
+    expect(unmatched).toEqual(['nothing-here']);
+
+    const unhealthy = assessRelease(healthyContext({ components: [component('core-api', { health: 'unhealthy', issueKeys: ['REL-1'] })] }), { now: NOW });
+    expect(matchFindings(unhealthy.findings, ['CORE-API']).matches[0]?.findings.map((f) => f.kind)).toEqual(['unhealthy_component']);
+  });
+
+  it('keeps a release that lacks required evidence in Needs investigation, even when every finding is fixed', () => {
+    const a = assessRelease(healthyContext({ dependencies: [], coverage: coverageAll('complete', { dependencies: 'error' }) }), { now: NOW });
+    const everything = new Set(a.findings.map((f) => f.fingerprint));
+    expect(projectOutcome(projectionInput(a), everything, DEFAULT_POLICY).status).toBe('NEEDS_INVESTIGATION');
+  });
+});
+
 describe('issue-level risk attribution', () => {
   it('splits each finding across its related issues so issue contributions never exceed the release score', () => {
     const a = risky();
@@ -72,5 +121,22 @@ describe('issue-level risk attribution', () => {
     expect(view.issueKey).toBe('REL-2');
     expect(view.contribution).toBe(0);
     expect(view.rank).toBeUndefined();
+  });
+
+  it('stays consistent with its findings when stored evidence lists were trimmed', () => {
+    const a = risky();
+    const trimmed = { ...a, entities: { ...a.entities, issues: a.entities.issues.slice(0, 1), dependencies: [], pullRequests: [], vulnerabilities: [] } };
+
+    const rel1 = buildIssueRiskView(trimmed, 'REL-1');
+    expect(rel1.blockedBy.map((d) => [d.blockerKey, d.blockerAssigneeName])).toEqual([['OPS-1', 'Priya']]);
+    expect(rel1.vulnerabilities.map((v) => v.identifier)).toEqual(['CVE-2026-5']);
+    expect(buildIssueRiskView(trimmed, 'REL-3').pullRequests.map((p) => p.status)).toEqual(['OPEN']);
+
+    const blast = toBlastRadiusPayload(trimmed).blastRadius;
+    expect(blast.summary).toBe('v1.0.0 changes 3 work items across 1 component, with 2 unresolved blocking dependencies.');
+    expect(blast.blockingChains.map((c) => c.blocker)).toEqual(['OPS-1', 'OPS-2']);
+    expect(blast.unmergedPullRequests).toHaveLength(1);
+    expect(blast.openVulnerabilities.map((v) => v.id)).toEqual(['CVE-2026-5']);
+    expect(blast.trimmedEvidence).toContain('issues: 1 of 3');
   });
 });

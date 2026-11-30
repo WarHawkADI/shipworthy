@@ -1048,6 +1048,92 @@ button.rg-chip:hover {
   flex: 0 0 auto;
 }
 
+/* ---------------------------------------------------------------- Path to Go and what-if */
+
+.rg-step__check {
+  width: 16px;
+  height: 16px;
+  margin-top: 6px;
+  flex: 0 0 auto;
+  accent-color: var(--rg-brand);
+  cursor: pointer;
+}
+
+.rg-card--selected {
+  border-color: var(--rg-border-focused);
+  box-shadow: 0 0 0 1px var(--rg-border-focused);
+}
+
+.rg-projection {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.rg-path {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--rg-space-3);
+  padding: var(--rg-space-4);
+  border-radius: var(--rg-radius-lg);
+  background: var(--rg-discovery-bg);
+  border: 1px solid var(--rg-border);
+}
+
+.rg-path__icon {
+  color: var(--rg-discovery);
+  margin-top: 2px;
+}
+
+.rg-milestone {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px var(--rg-space-3);
+  border-left: 3px solid var(--rg-success-bold);
+  background: var(--rg-success-bg);
+  color: var(--rg-success);
+  border-radius: 0 var(--rg-radius) var(--rg-radius) 0;
+  font-size: 13px;
+}
+
+.rg-whatif {
+  position: sticky;
+  top: var(--rg-space-2);
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: var(--rg-space-3);
+  padding: var(--rg-space-3) var(--rg-space-4);
+  border-radius: var(--rg-radius-lg);
+  border: 1px solid var(--rg-border-focused);
+  background: var(--rg-surface-overlay);
+  box-shadow: var(--rg-shadow-overlay);
+}
+
+.rg-whatif__score {
+  font-size: 18px;
+}
+
+/* Eight key signals: one row on wide screens, two rows of four otherwise. */
+.rg-grid--signals {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+@media (min-width: 1100px) {
+  .rg-grid--signals {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .rg-grid--signals {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 /* ---------------------------------------------------------------- Breakdown */
 
 .rg-stacked {

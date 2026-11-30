@@ -77,6 +77,19 @@ export interface Readiness {
 
 export type Effort = 'low' | 'medium' | 'high';
 
+/**
+ * The result the engine projects if some findings were resolved. Evidence
+ * coverage and confidence stay as they are today, so a release that lacks
+ * evidence still needs investigation in the projection.
+ */
+export interface ProjectedOutcome {
+  score: number;
+  riskLevel: RiskLevel;
+  status: ReadinessStatus;
+  /** Release-blocking findings that would remain. */
+  remainingGates: number;
+}
+
 export interface Recommendation {
   id: string;
   rank: number;
@@ -92,6 +105,8 @@ export interface Recommendation {
   clearsGate: boolean;
   effort: Effort;
   owner?: string;
+  /** Projected result once this step and every earlier step are done (set for the first steps of the plan). */
+  projectedAfter?: ProjectedOutcome;
 }
 
 export interface AssessmentStats {
@@ -121,8 +136,11 @@ export interface AssessmentEntities {
   documents: DocumentEvidence[];
 }
 
+/** Bumped when the stored shape changes; cached assessments with another version are treated as not cached. */
+export const ASSESSMENT_SCHEMA_VERSION = 2;
+
 export interface ReleaseAssessment {
-  schemaVersion: 1;
+  schemaVersion: typeof ASSESSMENT_SCHEMA_VERSION;
   assessmentId: string;
   engineVersion: string;
   policyVersion: string;
@@ -142,6 +160,8 @@ export interface ReleaseAssessment {
   recommendations: Recommendation[];
   stats: AssessmentStats;
   entities: AssessmentEntities;
+  /** Items per evidence list before any trimming, so views can tell a short list from a trimmed one. */
+  entityCounts: Record<keyof AssessmentEntities, number>;
   /** Every work item key in the assessed scope, sorted. Never trimmed for storage. */
   scopeIssueKeys: string[];
   /** Every component name the rules evaluated, sorted. Never trimmed for storage. */

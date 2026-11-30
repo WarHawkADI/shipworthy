@@ -1,4 +1,4 @@
-import type { AssessmentDelta, AssessmentSummary, ReleaseAssessment } from '../models/assessment';
+import { ASSESSMENT_SCHEMA_VERSION, type AssessmentDelta, type AssessmentSummary, type ReleaseAssessment } from '../models/assessment';
 import type { DataSourceMode } from '../models/common';
 import type { AffectedEntity, Finding } from '../models/finding';
 import { AppError } from '../security/errors';
@@ -197,7 +197,9 @@ export class AssessmentRepository {
 
   async getLatest(scope: AssessmentScope, projectKey: string, releaseId: string): Promise<ReleaseAssessment | undefined> {
     const head = await this.store.get<StoredAssessment>(this.latestKey(scope, projectKey, releaseId));
-    if (!head?.findingParts) return head;
+    // Records written by an earlier version of the app lack newer fields; collect fresh evidence instead.
+    if (!head || head.schemaVersion !== ASSESSMENT_SCHEMA_VERSION) return undefined;
+    if (!head.findingParts) return head;
     const parts = await Promise.all(
       Array.from({ length: head.findingParts }, (_, index) =>
         this.store.get<Finding[]>(this.partKey(scope, projectKey, releaseId, head.assessmentId, index)),

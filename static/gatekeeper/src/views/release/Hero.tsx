@@ -102,7 +102,7 @@ export function StatStrip({ assessment }: { assessment: ReleaseAssessment }) {
     { label: 'Work items done', value: `${s.doneIssueCount}/${s.issueCount}` },
   ];
   return (
-    <section className="rg-grid rg-grid--stats" aria-label="Key signals">
+    <section className="rg-grid rg-grid--signals" aria-label="Key signals">
       {items.map((item) => (
         <div key={item.label} className="rg-stat">
           <span className="rg-stat__label">{item.label}</span>

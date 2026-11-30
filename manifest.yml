@@ -164,6 +164,36 @@ modules:
           type: string
           required: false
           description: '"live" (default) for this site, or "demo" for the synthetic Payments Platform demo workspace.'
+    - key: simulate_release_fixes
+      name: Simulate release fixes
+      function: simulate-fixes-fn
+      actionVerb: GET
+      description: >-
+        Deterministic what-if: project a release's risk score and verdict if the listed findings were fixed,
+        using the same scoring engine. Use it for "what if we fix X" questions. Records nothing.
+      inputs:
+        release:
+          title: Release
+          type: string
+          required: true
+          description: Release name (for example v2.4.0) or Jira version id.
+        fixes:
+          title: Fixes
+          type: string
+          required: true
+          description: >-
+            Comma-separated finding ids from the readiness report, work item keys, CVE ids or component names,
+            for example "PAY-231, CVE-2026-31337".
+        projectKey:
+          title: Project key
+          type: string
+          required: false
+          description: Jira project key. Defaults to the current project. Not needed for the demo workspace.
+        dataSource:
+          title: Data source
+          type: string
+          required: false
+          description: '"live" (default) for this site, or "demo" for the synthetic Payments Platform demo workspace.'
 
   rovo:agent:
     - key: release-gatekeeper-agent
@@ -178,6 +208,7 @@ modules:
         - Why is this release blocked?
         - What should the team fix first before release?
         - What evidence is missing for this release?
+        - What if we fix PAY-231 and the CVE in the demo v2.4.0?
       followUpPrompt: >-
         Suggest up to three short follow-up questions about the same release, such as which components
         are affected, which work items contribute most risk, or recording a Go/No-Go decision.
@@ -188,6 +219,7 @@ modules:
         - check_runbook_freshness
         - record_release_decision
         - get_issue_release_risk
+        - simulate_release_fixes
       skills:
         - release-readiness-audit
 
@@ -203,6 +235,7 @@ modules:
           - check_runbook_freshness
           - record_release_decision
           - get_issue_release_risk
+          - simulate_release_fixes
 
   rovo:mcp:
     - key: release-gatekeeper-mcp
@@ -214,6 +247,7 @@ modules:
         - record_release_decision
         - list_releases
         - get_issue_release_risk
+        - simulate_release_fixes
 
   function:
     - key: resolver
@@ -230,6 +264,8 @@ modules:
       handler: index.recordReleaseDecision
     - key: issue-risk-fn
       handler: index.getIssueReleaseRisk
+    - key: simulate-fixes-fn
+      handler: index.simulateReleaseFixes
 
 resources:
   - key: gatekeeper-ui

@@ -9,6 +9,7 @@ import {
   parseMode,
   parseOptionalText,
   parseProjectKey,
+  parseReferenceList,
   parseReleaseRef,
 } from '../security/validation';
 import type { ApiErrorBody, InvocationIdentity } from '../service/contracts';
@@ -153,6 +154,34 @@ export function createActionHandlers(factory: ServiceFactory): Record<string, Ac
       const result = await service.assess(mode, projectKey, release.id, { maxAgeMinutes: REPORT_MAX_AGE_MINUTES });
       const policy = await service.policy();
       return { ok: true, ...toRunbookPayload(result.assessment, policy.documentation.staleAfterDays, parseOptionalText(p.component, 'component')) };
+    }),
+
+    'simulate_release_fixes': run('simulate_release_fixes', async (payload, context) => {
+      const { p, service, mode } = setup(payload, context);
+      const projectKey = projectFrom(p, mode);
+      const fixes = parseReferenceList(p.fixes);
+      const release = await service.resolveReleaseRef(mode, projectKey, parseReleaseRef(p.release));
+      const result = await service.simulateFixes(mode, projectKey, release.id, fixes, { maxAgeMinutes: REPORT_MAX_AGE_MINUTES });
+      const outcome = (o: { score: number; riskLevel: string; status: keyof typeof STATUS_LABEL; remainingGates: number }) => ({
+        riskScore: o.score,
+        riskLevel: o.riskLevel,
+        verdict: STATUS_LABEL[o.status],
+        remainingBlockers: o.remainingGates,
+      });
+      return {
+        ok: true,
+        source: 'Release Gatekeeper deterministic engine',
+        dataSource: mode === 'demo' ? 'DEMO DATA (synthetic)' : 'Live data',
+        release: { id: result.release.id, name: result.release.name },
+        assessedAt: result.assessedAt,
+        current: outcome(result.current),
+        projected: { ...outcome(result.projected), headline: result.projected.headline },
+        resolvedFindings: result.resolved,
+        unmatched: result.unmatched,
+        guidance:
+          'This is a projection, not a new assessment: evidence coverage is assumed unchanged. Report the projected numbers exactly. ' +
+          'List unmatched references and suggest ids from the readiness report (blockers[].id, topRisks[].id or remediationPlan[].fixes).',
+      };
     }),
 
     'record_release_decision': run('record_release_decision', async (payload, context) => {

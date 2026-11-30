@@ -32,7 +32,12 @@ export interface TwgCollectorOptions {
   maxIssues: number;
   concurrency: number;
   clock: () => Date;
+  /** Time left in the invocation's budget. Lookups that cannot finish in time are not started. */
+  remainingMs?: () => number;
 }
+
+/** A lookup is only started when at least this much of the time budget is left. */
+const MIN_LOOKUP_BUDGET_MS = 3_000;
 
 export interface DevSignals {
   pullRequests: PullRequestEvidence[];
@@ -48,6 +53,8 @@ type DevCategory = Extract<EvidenceCategory, 'pullRequests' | 'deployments' | 'v
 interface Outcome {
   category: DevCategory;
   error?: unknown;
+  /** Not started because the time budget was nearly used up. */
+  skipped?: boolean;
   truncated: boolean;
   partialErrors: number;
 }
@@ -238,7 +245,10 @@ export class TeamworkGraphCollector {
     }
 
     const cloudId = this.options.cloudId;
+    const remainingMs = this.options.remainingMs;
+    // Jobs are ordered by work item priority, so a tight time budget still covers the most important work items.
     const outcomes = await mapLimit(jobs, this.options.concurrency, async ({ category, issue }): Promise<Outcome> => {
+      if (remainingMs && remainingMs() < MIN_LOOKUP_BUDGET_MS) return { category, skipped: true, truncated: false, partialErrors: 0 };
       const ari = issueAri(cloudId, issue.id as string);
       try {
         let res: ConnectionResult<TwgNode>;
@@ -310,23 +320,29 @@ export class TeamworkGraphCollector {
         continue;
       }
       const mine = outcomes.filter((o) => o.category === category);
-      const failures = mine.filter((o) => o.error !== undefined);
-      const truncated = mine.some((o) => o.truncated);
-      const partialErrors = mine.reduce((sum, o) => sum + o.partialErrors, 0);
+      const ran = mine.filter((o) => !o.skipped);
+      const skipped = mine.length - ran.length;
+      const failures = ran.filter((o) => o.error !== undefined);
+      const truncated = ran.some((o) => o.truncated);
+      const partialErrors = ran.reduce((sum, o) => sum + o.partialErrors, 0);
       let state: CategoryCoverage['state'];
       let message: string | undefined;
       if (selected.length === 0) {
         state = 'empty';
         message = 'No work items to check.';
-      } else if (failures.length === mine.length) {
+      } else if (ran.length === 0) {
+        state = 'unavailable';
+        message = 'Not checked: the time limit for this request was reached before Teamwork Graph could be queried. Re-assess to try again.';
+      } else if (failures.length === ran.length) {
         const described = describeError(failures[0]?.error);
         state = described.configuration ? 'not_configured' : 'error';
         message = described.message;
-      } else if (failures.length > 0 || truncated || partialErrors > 0 || capped) {
+      } else if (failures.length > 0 || truncated || partialErrors > 0 || capped || skipped > 0) {
         state = 'partial';
         const parts: string[] = [];
         if (failures.length > 0) parts.push(`${plural(failures.length, 'lookup')} failed (${describeError(failures[0]?.error).message})`);
         if (capped) parts.push(`only the ${selected.length} highest-priority of ${eligible.length} work items were checked`);
+        if (skipped > 0) parts.push(`the time limit for this request was reached after ${ran.length} of ${mine.length} work items were checked`);
         if (truncated) parts.push('some work items had more linked records than were fetched');
         if (partialErrors > 0) parts.push('Teamwork Graph returned partial results');
         message = `${parts.join('; ')}.`;
@@ -347,6 +363,10 @@ export class TeamworkGraphCollector {
       });
     }
     if (capped) result.warnings.push(`Development signals were fetched for ${selected.length} of ${eligible.length} work items.`);
+    const skippedLookups = outcomes.filter((o) => o.skipped).length;
+    if (skippedLookups > 0) {
+      result.warnings.push(`${plural(skippedLookups, 'Teamwork Graph lookup')} did not run because the time limit for this request was reached.`);
+    }
     return result;
   }
 }

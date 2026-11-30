@@ -2,3 +2,4 @@
 export { STATUS_LABEL } from '../../../../src/core/delta';
 export { EVIDENCE_LABELS } from '../../../../src/core/findings';
 export { DEFAULT_POLICY } from '../../../../src/core/policy';
+export { stepsToReach } from '../../../../src/core/what-if';

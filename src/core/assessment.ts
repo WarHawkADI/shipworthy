@@ -1,8 +1,9 @@
-import type {
-  AssessmentEntities,
-  AssessmentStats,
-  AssessmentSummary,
-  ReleaseAssessment,
+import {
+  ASSESSMENT_SCHEMA_VERSION,
+  type AssessmentEntities,
+  type AssessmentStats,
+  type AssessmentSummary,
+  type ReleaseAssessment,
 } from '../models/assessment';
 import type { Severity } from '../models/common';
 import type { ReleaseContext } from '../models/evidence';
@@ -17,6 +18,7 @@ import { DEFAULT_POLICY, ENGINE_VERSION, riskLevelFor, severityRank } from './po
 import { determineReadiness } from './readiness';
 import { buildRecommendations } from './recommendations';
 import { scoreFindings } from './scoring';
+import { withRemediationPath } from './what-if';
 
 export interface AssessOptions {
   policy?: ScoringPolicy;
@@ -131,7 +133,7 @@ export function assessRelease(context: ReleaseContext, options: AssessOptions = 
   const inputDigest = digestOf({ policy: policy.version, context: stripVolatile({ ...normalized, warnings: [] }) });
 
   return {
-    schemaVersion: 1,
+    schemaVersion: ASSESSMENT_SCHEMA_VERSION,
     assessmentId: `${normalized.mode}-${normalized.release.id}-${now.getTime().toString(36)}-${inputDigest.slice(0, 8)}`,
     engineVersion: ENGINE_VERSION,
     policyVersion: policy.version,
@@ -147,9 +149,19 @@ export function assessRelease(context: ReleaseContext, options: AssessOptions = 
     findings,
     gatingFingerprints: findings.filter((f) => f.gating).map((f) => f.fingerprint),
     breakdown,
-    recommendations: buildRecommendations(findings, policy),
+    recommendations: withRemediationPath(buildRecommendations(findings, policy), { findings, confidence, coverage, issueCount: normalized.issues.length }, policy),
     stats: computeStats(normalized, findings),
     entities,
+    entityCounts: {
+      issues: normalized.issues.length,
+      dependencies: normalized.dependencies.length,
+      pullRequests: normalized.pullRequests.length,
+      builds: normalized.builds.length,
+      deployments: normalized.deployments.length,
+      vulnerabilities: normalized.vulnerabilities.length,
+      components: normalized.components.length,
+      documents: normalized.documents.length,
+    },
     scopeIssueKeys: sortStrings(uniq(normalized.issues.map((i) => i.key))),
     scopeComponentNames: sortStrings(uniq(componentNamesInScope(normalized.components, normalized.issues))),
     warnings,
@@ -178,7 +190,12 @@ export function refreshAssessment(
     issueCount: assessment.stats.issueCount,
     policy,
   });
-  return { ...assessment, freshness, confidence, readiness };
+  const recommendations = withRemediationPath(
+    assessment.recommendations,
+    { findings: assessment.findings, confidence, coverage: assessment.coverage, issueCount: assessment.stats.issueCount },
+    policy,
+  );
+  return { ...assessment, freshness, confidence, readiness, recommendations };
 }
 
 const CATEGORY_NOUN: Record<RiskCategory, [string, string]> = {

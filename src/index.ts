@@ -11,4 +11,5 @@ export {
   getReleaseReadinessReport,
   listReleases,
   recordReleaseDecision,
+  simulateReleaseFixes,
 } from './actions';

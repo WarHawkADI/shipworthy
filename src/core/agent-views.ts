@@ -16,6 +16,8 @@ export interface BlastRadiusPayload extends AgentAssessmentPayload {
     unmergedPullRequests: Array<{ title: string; repository?: string; status: string; issues: string[]; url?: string }>;
     failedDeployments: Array<{ name: string; environment: string; state: string; url?: string }>;
     openVulnerabilities: Array<{ id: string; severity: string; title: string; components: string[] }>;
+    /** Evidence lists shortened for storage. Open risks above come from findings and are complete. */
+    trimmedEvidence?: string;
   };
 }
 
@@ -23,11 +25,25 @@ export interface BlastRadiusPayload extends AgentAssessmentPayload {
 export function toBlastRadiusPayload(assessment: ReleaseAssessment, decisions?: DecisionRecord[]): BlastRadiusPayload {
   const base = toAgentPayload(assessment, { decisions, maxFindings: 10 });
   const e = assessment.entities;
-  const openFindings = assessment.findings.filter((f) => f.severity !== 'info');
+  const findings = assessment.findings;
+  const openFindings = findings.filter((f) => f.severity !== 'info');
   const componentRisk = (name: string): number =>
     openFindings.filter((f) => f.entities.some((x) => x.type === 'component' && x.key.toLowerCase() === name.toLowerCase())).length;
 
+  // Findings are never trimmed for storage, so open chains, pull requests and vulnerabilities come from them.
   const chains = new Map<string, BlastRadiusPayload['blastRadius']['blockingChains'][number]>();
+  for (const f of findings) {
+    const blocker = f.entities[0];
+    if ((f.kind !== 'open_blocker' && f.kind !== 'open_dependency') || !blocker) continue;
+    chains.set(blocker.key, {
+      blocker: blocker.key,
+      blockerSummary: blocker.label,
+      blockerStatus: blocker.status ?? 'Open',
+      blocks: f.relatedIssueKeys.filter((k) => k !== blocker.key),
+      owner: f.owner,
+      resolved: false,
+    });
+  }
   for (const d of e.dependencies) {
     const existing = chains.get(d.blockerKey);
     if (existing) {
@@ -56,41 +72,54 @@ export function toBlastRadiusPayload(assessment: ReleaseAssessment, decisions?: 
         summary: issue?.summary,
         status: issue?.status,
         riskPoints: round1(points),
-        risks: assessment.findings.filter((f) => f.relatedIssueKeys.includes(key)).map((f) => f.title),
+        risks: findings.filter((f) => f.relatedIssueKeys.includes(key)).map((f) => f.title),
       };
     });
 
-  const latestFailures = assessment.findings.filter((f) => f.kind === 'failed_deployment');
-  const impacted = e.components.map((c) => ({
-    name: c.name,
-    health: c.health,
-    owner: c.ownerName,
-    changedBy: c.issueKeys,
-    openRisks: componentRisk(c.name),
-  }));
+  const latestFailures = findings.filter((f) => f.kind === 'failed_deployment');
+  const impacted = assessment.scopeComponentNames.map((name) => {
+    const c = e.components.find((x) => x.name.toLowerCase() === name.toLowerCase());
+    return { name, health: c?.health ?? 'unknown', owner: c?.ownerName, changedBy: c?.issueKeys ?? [], openRisks: componentRisk(name) };
+  });
   const openChains = [...chains.values()].filter((c) => !c.resolved);
+  const trimmed = (Object.keys(assessment.entityCounts) as Array<keyof ReleaseAssessment['entities']>).filter(
+    (key) => e[key].length < assessment.entityCounts[key],
+  );
+  const issueCount = assessment.stats.issueCount;
 
   return {
     ...base,
     blastRadius: {
       summary:
-        `${assessment.release.name} changes ${e.issues.length} work items across ${impacted.length} component${impacted.length === 1 ? '' : 's'}` +
-        `${openChains.length ? `, with ${openChains.length} unresolved blocking dependenc${openChains.length === 1 ? 'y' : 'ies'}` : ''}.`,
+        `${assessment.release.name} changes ${plural(issueCount, 'work item')} across ${plural(impacted.length, 'component')}` +
+        `${openChains.length ? `, with ${plural(openChains.length, 'unresolved blocking dependency', 'unresolved blocking dependencies')}` : ''}.`,
       impactedComponents: impacted.sort((a, b) => b.openRisks - a.openRisks || a.name.localeCompare(b.name)),
       blockingChains: [...chains.values()].sort((a, b) => Number(a.resolved) - Number(b.resolved) || a.blocker.localeCompare(b.blocker)),
       issuesByRisk,
-      unmergedPullRequests: e.pullRequests
-        .filter((p) => p.status === 'OPEN' || p.status === 'DRAFT')
-        .map((p) => ({ title: p.title, repository: p.repository, status: p.status, issues: p.issueKeys, url: p.url })),
+      unmergedPullRequests: findings
+        .filter((f) => f.kind === 'open_pull_request')
+        .map((f) => {
+          const pr = f.entities[0];
+          const listed = e.pullRequests.find((p) => p.id === pr?.key);
+          return { title: pr?.label ?? f.title, repository: listed?.repository, status: pr?.status ?? 'OPEN', issues: f.relatedIssueKeys, url: pr?.url };
+        }),
       failedDeployments: latestFailures.map((f) => ({
         name: f.entities[0]?.label ?? f.title,
         environment: f.title.replace(/^(Failed|Rolled back) deployment to /, ''),
         state: f.entities[0]?.status ?? 'FAILED',
         url: f.entities[0]?.url,
       })),
-      openVulnerabilities: e.vulnerabilities
-        .filter((v) => v.status === 'OPEN' || v.status === 'UNKNOWN')
-        .map((v) => ({ id: v.identifier ?? v.id, severity: v.severity, title: v.title, components: v.componentNames })),
+      openVulnerabilities: findings
+        .filter((f) => f.kind === 'open_vulnerability')
+        .map((f) => ({
+          id: f.entities[0]?.key ?? f.fingerprint,
+          severity: f.severity,
+          title: f.entities[0]?.label ?? f.title,
+          components: f.entities.filter((x) => x.type === 'component').map((x) => x.key),
+        })),
+      trimmedEvidence: trimmed.length
+        ? `Stored evidence lists were shortened (${trimmed.map((k) => `${k}: ${e[k].length} of ${assessment.entityCounts[k]}`).join(', ')}). Resolved dependencies and component details may be incomplete; open risks are complete.`
+        : undefined,
     },
   };
 }
@@ -150,9 +179,16 @@ export function toRunbookPayload(assessment: ReleaseAssessment, staleAfterDays: 
   });
 
   const checked = coverage?.state === 'complete' || coverage?.state === 'empty';
+  // Components come from the release's work items; when those were only partly read, the component scope is incomplete.
+  const issuesCoverage = assessment.coverage.categories.find((c) => c.category === 'issues');
+  const scopeComplete = issuesCoverage?.state === 'complete' || issuesCoverage?.state === 'empty';
+  const scopeGap = `not all work items of ${assessment.release.name} could be read (${issuesCoverage?.state ?? 'unavailable'})`;
   let status: RunbookCheckStatus;
   let verdict: string;
-  if (requested && !component) {
+  if (requested && !component && !scopeComplete) {
+    status = 'UNVERIFIED';
+    verdict = `${requested} was not found on the work items that were analysed, but ${scopeGap}, so its runbook could not be verified.`;
+  } else if (requested && !component) {
     status = 'COMPONENT_NOT_IN_RELEASE';
     verdict = `${requested} is not a component of ${assessment.release.name}, so its runbook was not checked. ${
       inScope.length ? `Components in scope: ${inScope.join(', ')}.` : 'The work items in this release have no components.'
@@ -160,6 +196,9 @@ export function toRunbookPayload(assessment: ReleaseAssessment, staleAfterDays: 
   } else if (!checked) {
     status = 'UNVERIFIED';
     verdict = `Runbooks could not be verified (${coverage?.state ?? 'unavailable'}). ${coverage?.message ?? ''}`.trim();
+  } else if (runbookFindings.length === 0 && !component && !scopeComplete) {
+    status = 'UNVERIFIED';
+    verdict = `Runbooks are current for the ${plural(inScope.length, 'component')} found, but ${scopeGap}, so other components may lack runbooks.`;
   } else if (runbookFindings.length === 0) {
     status = 'PASS';
     verdict = component
@@ -174,7 +213,7 @@ export function toRunbookPayload(assessment: ReleaseAssessment, staleAfterDays: 
       ...(releaseRunbookMissing ? ['no release runbook (the work items have no components)'] : []),
       ...(staleCount ? [plural(staleCount, 'stale runbook')] : []),
     ];
-    verdict = `Runbook problems: ${listOf(problems)}.`;
+    verdict = `Runbook problems: ${listOf(problems)}.${scopeComplete || component ? '' : ` There may be more: ${scopeGap}.`}`;
   }
 
   return {

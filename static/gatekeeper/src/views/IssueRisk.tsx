@@ -34,17 +34,19 @@ function Section({ title, count, children }: { title: string; count?: number; ch
 export function IssueRisk({ mode, issueKey, releaseId: initialRelease, embedded = false, onBack, onOpenRelease }: IssueRiskProps) {
   const [releaseId, setReleaseId] = useState<string | undefined>(initialRelease);
   const [refreshing, setRefreshing] = useState(false);
+  const [refreshError, setRefreshError] = useState<unknown>();
   const state = useAsync<IssueRiskResponse>(() => api.getIssueRisk(mode, { issueKey, releaseId }), [mode, issueKey, releaseId]);
   const data = state.data;
   const view = data?.view;
 
   const refresh = async () => {
     setRefreshing(true);
+    setRefreshError(undefined);
     try {
       state.setData(await api.getIssueRisk(mode, { issueKey, releaseId: data?.selectedReleaseId, refresh: true }));
     } catch (e) {
-      void e;
-      await state.reload();
+      // Keep showing the last result, but make the failed re-assessment visible.
+      setRefreshError(e);
     } finally {
       setRefreshing(false);
     }
@@ -67,6 +69,7 @@ export function IssueRisk({ mode, issueKey, releaseId: initialRelease, embedded 
       ) : null}
 
       {state.error ? <ErrorState error={state.error} onRetry={() => void state.reload()} /> : null}
+      {refreshError ? <ErrorState error={refreshError} onRetry={() => void refresh()} /> : null}
       {state.loading && !data ? <LoadingBlock label="Assessing this work item's release…" rows={2} /> : null}
 
       {data && data.releases.length === 0 ? (

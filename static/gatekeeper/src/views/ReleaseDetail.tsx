@@ -159,7 +159,9 @@ export function ReleaseDetail({ boot, mode, releaseId, onBack, onDemoStateChange
             </div>
             <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
               {tab === 'findings' ? <FindingsTab assessment={data.assessment} onSimulateFix={mode === 'demo' ? simulateFix : undefined} busyPatchId={busyPatchId} /> : null}
-              {tab === 'remediation' ? <RemediationTab assessment={data.assessment} onSimulateFix={mode === 'demo' ? simulateFix : undefined} busyPatchId={busyPatchId} /> : null}
+              {tab === 'remediation' ? (
+                <RemediationTab assessment={data.assessment} mode={mode} onSimulateFix={mode === 'demo' ? simulateFix : undefined} busyPatchId={busyPatchId} />
+              ) : null}
               {tab === 'evidence' ? <EvidenceTab assessment={data.assessment} /> : null}
               {tab === 'breakdown' ? <BreakdownTab assessment={data.assessment} policy={boot.policy} /> : null}
               {tab === 'decisions' ? (

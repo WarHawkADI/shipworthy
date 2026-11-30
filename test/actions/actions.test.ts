@@ -51,6 +51,29 @@ describe('agent actions', () => {
     expect(result.componentsWithoutRunbook).toEqual([]);
   });
 
+  it('get_release_readiness_report includes the projected path to Go', async () => {
+    const { actions } = setup();
+    const report = await actions.get_release_readiness_report!({ release: 'v2.4.0', dataSource: 'demo' }, ctx);
+    expect(report.pathToGo).toMatchObject({ stepsToGoWithConditions: 3, stepsToGo: 5 });
+    const plan = report.remediationPlan as Array<{ fixes: string[]; projectedAfter?: { riskScore: number; verdict: string } }>;
+    expect(plan[0]?.fixes).toEqual(['open_vulnerability:cve-2026-31337']);
+    expect(plan.slice(0, 3).map((s) => s.projectedAfter?.riskScore)).toEqual([63, 45, 23]);
+    expect(plan[2]?.projectedAfter?.verdict).toBe('Go with conditions');
+  });
+
+  it('simulate_release_fixes projects a what-if with the shared engine and lists unknown references', async () => {
+    const { actions } = setup();
+    const result = await actions.simulate_release_fixes!({ release: 'v2.4.0', dataSource: 'demo', fixes: 'PAY-231, CVE-2026-31337, PAY-9999' }, ctx);
+    expect(result.ok).toBe(true);
+    expect(result.current).toMatchObject({ riskScore: 91, verdict: 'No-Go', remainingBlockers: 3 });
+    expect(result.projected).toMatchObject({ riskScore: 45, verdict: 'No-Go', remainingBlockers: 1 });
+    expect(result.unmatched).toEqual(['PAY-9999']);
+
+    const empty = await actions.simulate_release_fixes!({ release: 'v2.4.0', dataSource: 'demo', fixes: ' , ' }, ctx);
+    expect(empty.ok).toBe(false);
+    expect((empty.error as { code: string }).code).toBe('VALIDATION');
+  });
+
   it('record_release_decision takes identity from the platform context, never from inputs', async () => {
     const { actions, identities } = setup();
     const result = await actions.record_release_decision!(

@@ -9,6 +9,7 @@ import {
   parseMode,
   parsePatchId,
   parseProjectKey,
+  parseReferenceList,
   parseReleaseId,
 } from '../security/validation';
 
@@ -96,6 +97,12 @@ export function createResolverHandlers(factory: ServiceFactory): Record<string, 
         const { p, service, mode, projectKey } = setup(payload, context);
         return service.listDecisions(mode, projectKey, parseReleaseId(p.releaseId, mode));
       }, 'listDecisions'),
+
+    simulateFixes: (payload, context) =>
+      toResult(async () => {
+        const { p, service, mode, projectKey } = setup(payload, context);
+        return service.simulateFixes(mode, projectKey, parseReleaseId(p.releaseId, mode), parseReferenceList(p.fixes));
+      }, 'simulateFixes'),
 
     recordDecision: (payload, context) =>
       toResult(async () => {

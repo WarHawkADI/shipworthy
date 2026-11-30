@@ -1,7 +1,7 @@
 ---
 name: release-readiness-audit
-description: Audit whether a Jira release (fix version) is ready to deploy using Release Gatekeeper's deterministic risk engine. Use when asked if a release is safe, why it is blocked, which work items or components carry the most risk, what to fix first, what evidence is missing, whether runbooks are fresh, or to record a Go/No-Go decision.
-allowed-tools: list_releases analyze_release_blast_radius get_release_readiness_report check_runbook_freshness record_release_decision get_issue_release_risk
+description: Audit whether a Jira release (fix version) is ready to deploy using Release Gatekeeper's deterministic risk engine. Use when asked if a release is safe, why it is blocked, which work items or components carry the most risk, what to fix first, what would change if something were fixed, what evidence is missing, whether runbooks are fresh, or to record a Go/No-Go decision.
+allowed-tools: list_releases analyze_release_blast_radius get_release_readiness_report check_runbook_freshness record_release_decision get_issue_release_risk simulate_release_fixes
 compatibility: Requires the Release Gatekeeper Forge app installed in Jira. Runbook checks need the app connected to Confluence.
 metadata:
   author: release-gatekeeper
@@ -25,12 +25,15 @@ Use this skill to run a structured, evidence-based release readiness audit. All 
 4. **Dig deeper on request.**
    - Runbooks and operational readiness: `check_runbook_freshness` (optionally with `component`).
    - One work item: `get_issue_release_risk`.
+   - What to fix to reach Go: use `pathToGo` and `remediationPlan[].projectedAfter` from the report. They give the projected score and verdict after each step.
+   - "What if we fix X and Y?": call `simulate_release_fixes` with `fixes` set to finding ids (`blockers[].id`, `topRisks[].id`, `remediationPlan[].fixes`), work item keys, CVE ids or component names. Report `current` → `projected` exactly. Say that it is a projection with today's evidence, and mention any `unmatched` references.
 5. **Record a decision only when explicitly asked.** Confirm the exact decision (`GO` or `NO_GO`) and the user's justification, then call `record_release_decision`. If the result has `overridesRecommendation: true`, tell the user the override is flagged in the audit trail.
 
 ## Interpretation rules
 
 - Missing, partial or not-configured evidence means **unverified**, never "passed". See [references/scoring-model.md](references/scoring-model.md).
 - A release can have a low score and still be **Needs investigation** when evidence is insufficient.
+- Projections never replace an assessment. Recommend re-running `analyze_release_blast_radius` after real fixes.
 - Results labelled `DEMO DATA` come from a synthetic workspace; say so.
 - If a tool returns `ok: false`, relay the message and hint; do not answer from memory.
 

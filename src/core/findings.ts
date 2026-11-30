@@ -447,7 +447,8 @@ function documentationFindings(rc: RuleContext): DraftFinding[] {
         checkFreshness(covering, name);
       }
     }
-  } else if (runbooks.length === 0) {
+  } else if (runbooks.length === 0 && (rc.coverage.get('issues')?.state === 'complete' || rc.coverage.get('issues')?.state === 'empty')) {
+    // Only claim the work items have no components when all of them could be read.
     findings.push({
       fingerprint: `missing_runbook:release:${rc.context.release.id}`,
       kind: 'missing_runbook',
