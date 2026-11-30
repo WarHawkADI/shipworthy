@@ -3,7 +3,8 @@ import { toBlastRadiusPayload } from '../../src/core/agent-views';
 import { assessRelease } from '../../src/core/assessment';
 import { buildIssueRiskView } from '../../src/core/issue-risk';
 import { DEFAULT_POLICY } from '../../src/core/policy';
-import { matchFindings, projectionInput, projectOutcome } from '../../src/core/what-if';
+import { toAgentPayload } from '../../src/core/report';
+import { computePathToGo, matchFindings, projectionInput, projectOutcome } from '../../src/core/what-if';
 import { blocker, component, coverageAll, healthyContext, issue, NOW, pullRequest, runbook, vulnerability } from '../fixtures/context';
 
 const risky = () =>
@@ -95,6 +96,52 @@ describe('what-if projections', () => {
     expect(matchFindings(unhealthy.findings, ['CORE-API']).matches[0]?.findings.map((f) => f.kind)).toEqual(['unhealthy_component']);
   });
 
+  it('finds the path to Go beyond the stored projections and lists every step the agent needs', () => {
+    // 35 open pull requests: the capped category keeps the score at 24 until only two remain, so Go needs all 35 steps.
+    const a = assessRelease(
+      healthyContext({ pullRequests: Array.from({ length: 35 }, (_, i) => pullRequest(`${i + 1}`, { status: 'OPEN', issueKeys: ['REL-1'] })) }),
+      { now: NOW },
+    );
+    expect(a.readiness.status).toBe('GO_WITH_CONDITIONS');
+    expect(a.recommendations[34]?.projectedAfter).toBeUndefined();
+    const path = computePathToGo(projectionInput(a), a.recommendations, a.readiness.status, DEFAULT_POLICY);
+    expect([path.stepsToGoWithConditions, path.stepsToGo]).toEqual([0, 35]);
+
+    const payload = toAgentPayload(a, DEFAULT_POLICY);
+    expect(payload.pathToGo).toMatchObject({ stepsToGoWithConditions: 0, stepsToGo: 35, note: expect.stringContaining('Only the first 20 steps') });
+    expect(payload.remediationPlan).toHaveLength(20);
+  });
+
+  it('names the evidence gaps, not the blockers, when fixing every finding cannot reach Go', () => {
+    const a = assessRelease(
+      healthyContext({ vulnerabilities: [vulnerability('1')], dependencies: [], coverage: coverageAll('complete', { dependencies: 'error' }) }),
+      { now: NOW },
+    );
+    expect(a.readiness.status).toBe('NO_GO');
+    const note = toAgentPayload(a, DEFAULT_POLICY).pathToGo.note;
+    expect(note).toContain('Required evidence is not fully available');
+    expect(note).not.toContain('CVE-2026-1');
+  });
+
+  it('matches raw references before treating "rec-" as a plan step prefix', () => {
+    const a = assessRelease(
+      healthyContext({
+        release: { ...healthyContext().release, projectKey: 'REC' },
+        issues: [issue('REC-1', { components: ['rec-engine'] })],
+        dependencies: [blocker('REC-12', 'REC-1')],
+        components: [component('rec-engine', { health: 'unhealthy', issueKeys: ['REC-1'] })],
+      }),
+      { now: NOW },
+    );
+    const { matches, unmatched } = matchFindings(a.findings, ['REC-12', 'rec-engine', 'rec-open_blocker:REC-12']);
+    expect(matches.map((m) => m.findings.map((f) => f.fingerprint))).toEqual([
+      ['open_blocker:REC-12'],
+      ['unhealthy_component:rec-engine', 'missing_runbook:rec-engine'],
+      ['open_blocker:REC-12'],
+    ]);
+    expect(unmatched).toEqual([]);
+  });
+
   it('keeps a release that lacks required evidence in Needs investigation, even when every finding is fixed', () => {
     const a = assessRelease(healthyContext({ dependencies: [], coverage: coverageAll('complete', { dependencies: 'error' }) }), { now: NOW });
     const everything = new Set(a.findings.map((f) => f.fingerprint));
@@ -132,7 +179,7 @@ describe('issue-level risk attribution', () => {
     expect(rel1.vulnerabilities.map((v) => v.identifier)).toEqual(['CVE-2026-5']);
     expect(buildIssueRiskView(trimmed, 'REL-3').pullRequests.map((p) => p.status)).toEqual(['OPEN']);
 
-    const blast = toBlastRadiusPayload(trimmed).blastRadius;
+    const blast = toBlastRadiusPayload(trimmed, DEFAULT_POLICY).blastRadius;
     expect(blast.summary).toBe('v1.0.0 changes 3 work items across 1 component, with 2 unresolved blocking dependencies.');
     expect(blast.blockingChains.map((c) => c.blocker)).toEqual(['OPS-1', 'OPS-2']);
     expect(blast.unmergedPullRequests).toHaveLength(1);

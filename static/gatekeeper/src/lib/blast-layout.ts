@@ -10,6 +10,8 @@ import { attributeIssueRisk } from './shared';
 
 export const MAP_WIDTH = 960;
 export const MAP_HEIGHT = 560;
+/** Extra room on both sides of the drawing area so outer-ring labels (anchored outwards) are never clipped. */
+export const MAP_LABEL_MARGIN = 90;
 const CX = MAP_WIDTH / 2;
 const CY = MAP_HEIGHT / 2;
 export const MAP_RINGS = {

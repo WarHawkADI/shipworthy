@@ -48,7 +48,7 @@ flowchart LR
 5. **Confidence & coverage** — coverage is "could we look?"; confidence is "how much verified evidence, how fresh" (empty results get reduced credit; ageing evidence is discounted).
 6. **Readiness** — gates → No-Go; insufficient evidence → Needs investigation (even with a low score); otherwise Go with conditions / Go.
 7. **Recommendations** — exact counterfactual score reduction per fix (re-scored without the finding, so caps are honoured), gates first.
-8. **Path to Go** — each plan step is annotated with the projected score and verdict once it and all earlier steps are done (`src/core/what-if.ts`). The same function answers arbitrary what-if questions from the UI and from `simulate_release_fixes`. Evidence coverage stays as today, so evidence gaps still block a Go.
+8. **Path to Go** — each plan step is annotated with the projected score and verdict once it and all earlier steps are done (`src/core/what-if.ts`). The same pure function answers arbitrary what-if questions. The UI runs it in the browser on the assessment on screen, so a what-if never collects or saves anything. `simulate_release_fixes` runs it on the server for Rovo and MCP. Steps beyond the stored projections are computed on demand, so the path to Go is always complete. Evidence coverage stays as today, so evidence gaps still block a Go.
 9. **Delta** — compares with the previous assessment finding by finding.
 
 Every invocation has a time budget below the Forge limit: 20 s for UI resolvers and 45 s for Rovo/MCP actions. Teamwork Graph lookups run in work-item priority order and stop starting when the budget is nearly used. Retries never sleep past it. Skipped lookups appear as *partial* or *unavailable* coverage instead of a failed request.

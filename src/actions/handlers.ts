@@ -123,7 +123,7 @@ export function createActionHandlers(factory: ServiceFactory): Record<string, Ac
       const projectKey = projectFrom(p, mode);
       const release = await service.resolveReleaseRef(mode, projectKey, parseReleaseRef(p.release));
       const result = await service.assess(mode, projectKey, release.id, { force: true, throttle: true });
-      return { ok: true, ...toBlastRadiusPayload(result.assessment, result.decisions) };
+      return { ok: true, ...toBlastRadiusPayload(result.assessment, await service.policy(), result.decisions) };
     }),
 
     'get_release_readiness_report': run('get_release_readiness_report', async (payload, context) => {
@@ -133,7 +133,7 @@ export function createActionHandlers(factory: ServiceFactory): Record<string, Ac
       const result = await service.assess(mode, projectKey, release.id, { maxAgeMinutes: REPORT_MAX_AGE_MINUTES });
       return {
         ok: true,
-        ...toAgentPayload(result.assessment, { decisions: result.decisions, maxFindings: 15 }),
+        ...toAgentPayload(result.assessment, await service.policy(), { decisions: result.decisions, maxFindings: 15 }),
         evidenceReused: result.fromCache,
         trend: result.history.slice(-6).map((h) => ({ assessedAt: h.assessedAt, riskScore: h.score, verdict: STATUS_LABEL[h.status] })),
         decisionHistory: result.decisions.slice(0, 5).map((d) => ({

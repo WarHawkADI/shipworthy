@@ -6,6 +6,7 @@ import { toAgentPayload, type AgentAssessmentPayload } from './report';
 import { daysBetween, parseDate } from '../utils/time';
 import { listOf, plural, round1 } from '../utils/text';
 import type { DecisionRecord } from '../models/decision';
+import type { ScoringPolicy } from '../models/policy';
 
 export interface BlastRadiusPayload extends AgentAssessmentPayload {
   blastRadius: {
@@ -22,8 +23,8 @@ export interface BlastRadiusPayload extends AgentAssessmentPayload {
 }
 
 /** Blast-radius view: what this release touches and how failures could propagate. */
-export function toBlastRadiusPayload(assessment: ReleaseAssessment, decisions?: DecisionRecord[]): BlastRadiusPayload {
-  const base = toAgentPayload(assessment, { decisions, maxFindings: 10 });
+export function toBlastRadiusPayload(assessment: ReleaseAssessment, policy: ScoringPolicy, decisions?: DecisionRecord[]): BlastRadiusPayload {
+  const base = toAgentPayload(assessment, policy, { decisions, maxFindings: 10 });
   const e = assessment.entities;
   const findings = assessment.findings;
   const openFindings = findings.filter((f) => f.severity !== 'info');

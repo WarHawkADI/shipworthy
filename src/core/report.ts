@@ -1,23 +1,30 @@
 import type { ReleaseAssessment } from '../models/assessment';
 import type { DecisionRecord } from '../models/decision';
+import type { ScoringPolicy } from '../models/policy';
 import { EVIDENCE_LABELS } from './findings';
 import { STATUS_LABEL } from './delta';
-import { stepsToReach } from './what-if';
+import { computePathToGo, projectionInput, type PathToGo } from './what-if';
 import { round1 } from '../utils/text';
 
-/** How many plan steps, in order, the engine projects are needed to reach each verdict. */
-export function pathToGo(assessment: ReleaseAssessment): AgentAssessmentPayload['pathToGo'] {
-  const status = assessment.readiness.status;
-  const conditional = status === 'GO' || status === 'GO_WITH_CONDITIONS' ? 0 : (stepsToReach(assessment.recommendations, 'GO_WITH_CONDITIONS') ?? null);
-  const go = status === 'GO' ? 0 : (stepsToReach(assessment.recommendations, 'GO') ?? null);
-  const blockedByEvidence = conditional === null && assessment.recommendations.some((r) => r.projectedAfter?.status === 'NEEDS_INVESTIGATION');
-  return {
-    stepsToGoWithConditions: conditional,
-    stepsToGo: go,
-    note: blockedByEvidence
-      ? 'Fixing findings alone does not reach Go: the evidence gaps in the verdict reasons must be closed too. Projections assume evidence coverage stays as it is today.'
-      : 'Counts follow the remediation plan order. Projections are computed by the same engine and assume evidence coverage stays as it is today.',
-  };
+/** Plan steps included in agent output by default; more are included when the path to Go needs them. */
+const DEFAULT_PLAN_STEPS = 8;
+const MAX_PLAN_STEPS = 20;
+
+function pathNote(assessment: ReleaseAssessment, path: PathToGo, listed: number): string {
+  const assumption = 'Projections are computed by the same engine and assume evidence coverage stays as it is today.';
+  if (assessment.readiness.status === 'GO') return 'The release is already Go.';
+  if (path.evidenceGaps.length > 0) {
+    return `Fixing every finding still leaves the release in Needs investigation because evidence is missing: ${path.evidenceGaps.join(' ')} ${assumption}`;
+  }
+  if (path.stepsToGo === null) return `Completing all ${assessment.recommendations.length} plan steps is not projected to reach Go. ${assumption}`;
+  const unlisted = path.stepsToGo > listed ? ` Only the first ${listed} steps are listed in remediationPlan.` : '';
+  return `Counts follow the remediation plan order.${unlisted} ${assumption}`;
+}
+
+function projectedStep(outcome: PathToGo['steps'][number] | undefined): AgentAssessmentPayload['remediationPlan'][number]['projectedAfter'] {
+  return outcome
+    ? { riskScore: outcome.score, riskLevel: outcome.riskLevel, verdict: STATUS_LABEL[outcome.status], remainingBlockers: outcome.remainingGates }
+    : undefined;
 }
 
 /**
@@ -75,9 +82,13 @@ export interface AgentAssessmentPayload {
 
 export function toAgentPayload(
   assessment: ReleaseAssessment,
+  policy: ScoringPolicy,
   options: { decisions?: DecisionRecord[]; maxFindings?: number } = {},
 ): AgentAssessmentPayload {
   const maxFindings = options.maxFindings ?? 8;
+  const path = computePathToGo(projectionInput(assessment), assessment.recommendations, assessment.readiness.status, policy);
+  // List enough steps for the model to name every step on the path to Go (within a sensible limit).
+  const listed = Math.min(assessment.recommendations.length, Math.max(DEFAULT_PLAN_STEPS, Math.min(MAX_PLAN_STEPS, path.stepsToGo ?? 0)));
   const risky = assessment.findings.filter((f) => f.severity !== 'info');
   const latest = options.decisions?.[0];
   return {
@@ -126,7 +137,7 @@ export function toAgentPayload(
       affected: f.entities.map((e) => `${e.type}:${e.key}`),
       sources: [...new Set(f.sources.map((s) => s.source))],
     })),
-    remediationPlan: assessment.recommendations.slice(0, 8).map((r) => ({
+    remediationPlan: assessment.recommendations.slice(0, listed).map((r, index) => ({
       rank: r.rank,
       title: r.title,
       action: r.action,
@@ -135,16 +146,13 @@ export function toAgentPayload(
       effort: r.effort,
       owner: r.owner,
       fixes: r.findingFingerprints,
-      projectedAfter: r.projectedAfter
-        ? {
-            riskScore: r.projectedAfter.score,
-            riskLevel: r.projectedAfter.riskLevel,
-            verdict: STATUS_LABEL[r.projectedAfter.status],
-            remainingBlockers: r.projectedAfter.remainingGates,
-          }
-        : undefined,
+      projectedAfter: projectedStep(r.projectedAfter ?? path.steps[index]),
     })),
-    pathToGo: pathToGo(assessment),
+    pathToGo: {
+      stepsToGoWithConditions: path.stepsToGoWithConditions,
+      stepsToGo: path.stepsToGo,
+      note: pathNote(assessment, path, listed),
+    },
     evidence: assessment.coverage.categories.map((c) => ({
       category: EVIDENCE_LABELS[c.category],
       state: c.state,

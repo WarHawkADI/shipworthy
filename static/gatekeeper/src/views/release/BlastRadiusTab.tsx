@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { ReleaseAssessment, Severity } from '../../types';
-import { layoutBlastRadius, MAP_CENTER, MAP_HEIGHT, MAP_RINGS, MAP_WIDTH, MAX_MAP_ISSUES, type MapIssue } from '../../lib/blast-layout';
+import { layoutBlastRadius, MAP_CENTER, MAP_HEIGHT, MAP_LABEL_MARGIN, MAP_RINGS, MAP_WIDTH, MAX_MAP_ISSUES, type MapIssue } from '../../lib/blast-layout';
 import { points } from '../../lib/format';
 import { STATUS_LABEL } from '../../lib/shared';
 import { useEntityNavigator } from '../../components/Entities';
@@ -101,7 +101,11 @@ export function BlastRadiusTab({ assessment }: { assessment: ReleaseAssessment }
         {map.hiddenIssues > 0 ? ` Showing the ${MAX_MAP_ISSUES} highest-risk work items; ${map.hiddenIssues} more are not drawn.` : ''}
       </p>
       <div className="rg-card rg-map">
-        <svg viewBox={`0 0 ${MAP_WIDTH} ${MAP_HEIGHT}`} role="group" aria-label={`Blast radius map of ${assessment.release.name}`}>
+        <svg
+          viewBox={`${-MAP_LABEL_MARGIN} 0 ${MAP_WIDTH + MAP_LABEL_MARGIN * 2} ${MAP_HEIGHT}`}
+          role="group"
+          aria-label={`Blast radius map of ${assessment.release.name}`}
+        >
           <defs>
             <marker id="rg-map-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
               <path d="M 0 0 L 10 5 L 0 10 z" className="rg-map__arrow" />

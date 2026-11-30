@@ -163,7 +163,7 @@ export function ReleaseDetail({ boot, mode, releaseId, onBack, onDemoStateChange
               {tab === 'blast' ? <BlastRadiusTab assessment={data.assessment} /> : null}
               {tab === 'findings' ? <FindingsTab assessment={data.assessment} onSimulateFix={mode === 'demo' ? simulateFix : undefined} busyPatchId={busyPatchId} /> : null}
               {tab === 'remediation' ? (
-                <RemediationTab assessment={data.assessment} mode={mode} onSimulateFix={mode === 'demo' ? simulateFix : undefined} busyPatchId={busyPatchId} />
+                <RemediationTab assessment={data.assessment} policy={boot.policy} onSimulateFix={mode === 'demo' ? simulateFix : undefined} busyPatchId={busyPatchId} />
               ) : null}
               {tab === 'evidence' ? <EvidenceTab assessment={data.assessment} /> : null}
               {tab === 'breakdown' ? <BreakdownTab assessment={data.assessment} policy={boot.policy} /> : null}

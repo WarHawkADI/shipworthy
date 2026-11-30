@@ -10,7 +10,6 @@ import type {
   PublicSettings,
   ReleaseDecisionValue,
   ReleaseListResponse,
-  WhatIfResponse,
 } from '../types';
 
 export class ApiCallError extends Error {
@@ -54,7 +53,6 @@ export const api = {
   listDecisions: (mode: DataSourceMode, releaseId: string) => call<DecisionRecord[]>('listDecisions', { mode, releaseId }),
   recordDecision: (mode: DataSourceMode, releaseId: string, decision: ReleaseDecisionValue, justification: string) =>
     call<DecisionRecord>('recordDecision', { mode, releaseId, decision, justification }),
-  simulateFixes: (mode: DataSourceMode, releaseId: string, fixes: string[]) => call<WhatIfResponse>('simulateFixes', { mode, releaseId, fixes }),
   applyDemoPatch: (patchId: string) => call<AssessmentResponse>('applyDemoPatch', { patchId }),
   resetDemo: () => call<DemoStateResponse>('resetDemo'),
   saveSettings: (input: Record<string, unknown>) => call<PublicSettings>('saveSettings', input),

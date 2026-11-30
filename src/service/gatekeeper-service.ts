@@ -63,8 +63,6 @@ export interface AssessOptions {
 /** A forced re-assessment within this window returns the assessment that was just produced. */
 const REASSESS_THROTTLE_SECONDS = 15;
 const DECISION_EVIDENCE_MAX_AGE_MINUTES = 60;
-/** A what-if reuses the assessment the user is looking at instead of collecting new evidence. */
-const WHAT_IF_MAX_AGE_MINUTES = 24 * 60;
 const LIST_STALE_MINUTES = 24 * 60;
 
 const DECISION_PERMISSIONS: readonly DecisionPermission[] = ['EDIT_ISSUES', 'ADMINISTER_PROJECTS'];
@@ -340,9 +338,10 @@ export class GatekeeperService {
     projectKeyInput: string | undefined,
     releaseId: string,
     references: string[],
-    options: { maxAgeMinutes?: number } = {},
+    options: { maxAgeMinutes: number },
   ): Promise<WhatIfResponse> {
-    const { assessment } = await this.assess(mode, projectKeyInput, releaseId, { maxAgeMinutes: options.maxAgeMinutes ?? WHAT_IF_MAX_AGE_MINUTES });
+    // Reuses evidence younger than maxAgeMinutes, like the readiness report, so both answers describe the same assessment.
+    const { assessment } = await this.assess(mode, projectKeyInput, releaseId, { maxAgeMinutes: options.maxAgeMinutes });
     const { matches, unmatched } = matchFindings(assessment.findings, references);
     const resolved = new Set(matches.flatMap((m) => m.findings.map((f) => f.fingerprint)));
     return {

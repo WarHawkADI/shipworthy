@@ -1,9 +1,8 @@
-import { useEffect, useState } from 'react';
-import type { DataSourceMode, ProjectedOutcome, Recommendation, ReleaseAssessment, WhatIfResponse } from '../../types';
-import { api } from '../../lib/api';
+import { useEffect, useMemo, useState } from 'react';
+import type { ProjectedOutcome, Recommendation, ReleaseAssessment, ScoringPolicy } from '../../types';
 import { points, RISK_LEVEL_LABEL } from '../../lib/format';
-import { STATUS_LABEL, stepsToReach } from '../../lib/shared';
-import { describeError, EmptyState, Spinner } from '../../components/States';
+import { computePathToGo, projectionInput, projectOutcome, STATUS_LABEL, type PathToGo } from '../../lib/shared';
+import { EmptyState } from '../../components/States';
 import { CheckCircleIcon, RocketIcon, SparkIcon } from '../../components/Icons';
 import { Lozenge, SeverityLozenge, VerdictBadge } from '../../components/Visuals';
 
@@ -13,6 +12,8 @@ const STATUS_TONE: Record<ProjectedOutcome['status'], string> = {
   NEEDS_INVESTIGATION: 'info',
   NO_GO: 'danger',
 };
+
+const stepsText = (count: number) => (count === 1 ? 'step 1' : `steps 1–${count}`);
 
 function Projection({ outcome }: { outcome: ProjectedOutcome }) {
   return (
@@ -24,44 +25,46 @@ function Projection({ outcome }: { outcome: ProjectedOutcome }) {
   );
 }
 
-function PathSummary({ assessment, onSelect }: { assessment: ReleaseAssessment; onSelect: (count: number) => void }) {
-  const recs = assessment.recommendations;
+function PathSummary({ assessment, path, onSelect }: { assessment: ReleaseAssessment; path: PathToGo; onSelect: (count: number) => void }) {
   const status = assessment.readiness.status;
-  const toConditional = stepsToReach(recs, 'GO_WITH_CONDITIONS');
-  const toGo = stepsToReach(recs, 'GO');
-  const at = (step: number | undefined): Recommendation | undefined => (step ? recs[step - 1] : undefined);
-  const stepsText = (count: number) => (count === 1 ? 'step 1' : `steps 1–${count}`);
+  const scoreAfter = (step: number) => path.steps[step - 1]?.score;
+  const toConditional = path.stepsToGoWithConditions;
+  const toGo = path.stepsToGo;
+  const notReached = path.evidenceGaps.length
+    ? 'Fixing every finding does not reach Go, because evidence is missing:'
+    : `Completing all ${assessment.recommendations.length} plan steps is not projected to reach Go.`;
 
   let message: React.ReactNode;
   let select: number | undefined;
   if (status === 'GO') {
     message = 'This release is already Go. The remaining steps lower the score further.';
-  } else if (status === 'GO_WITH_CONDITIONS' && toGo) {
-    message = (
-      <>
-        Complete <strong>{stepsText(toGo)}</strong> to reach <strong>Go</strong> (projected risk {at(toGo)?.projectedAfter?.score}).
-      </>
-    );
-    select = toGo;
+  } else if (status === 'GO_WITH_CONDITIONS') {
+    if (toGo) {
+      message = (
+        <>
+          Complete <strong>{stepsText(toGo)}</strong> to reach <strong>Go</strong> (projected risk {scoreAfter(toGo)}).
+        </>
+      );
+      select = toGo;
+    } else {
+      message = notReached;
+    }
   } else if (toConditional) {
-    const conditional = at(toConditional)?.projectedAfter;
     message = (
       <>
-        Complete <strong>{stepsText(toConditional)}</strong> to reach <strong>{STATUS_LABEL[conditional?.status ?? 'GO_WITH_CONDITIONS']}</strong> (projected
-        risk {conditional?.score})
+        Complete <strong>{stepsText(toConditional)}</strong> to reach <strong>{STATUS_LABEL[path.steps[toConditional - 1]?.status ?? 'GO_WITH_CONDITIONS']}</strong>{' '}
+        (projected risk {scoreAfter(toConditional)})
         {toGo && toGo !== toConditional ? (
           <>
-            , and <strong>{stepsText(toGo)}</strong> to reach <strong>Go</strong> (projected risk {at(toGo)?.projectedAfter?.score})
+            , and <strong>{stepsText(toGo)}</strong> to reach <strong>Go</strong> (projected risk {scoreAfter(toGo)})
           </>
         ) : null}
         .
       </>
     );
     select = toConditional;
-  } else if (status === 'NEEDS_INVESTIGATION' || recs.some((r) => r.projectedAfter?.status === 'NEEDS_INVESTIGATION')) {
-    message = 'Fixing findings alone does not reach Go: close the evidence gaps listed in the verdict too.';
   } else {
-    message = 'The plan steps below lower the risk, but the projection does not reach Go within the projected steps.';
+    message = notReached;
   }
 
   return (
@@ -72,6 +75,13 @@ function PathSummary({ assessment, onSelect }: { assessment: ReleaseAssessment; 
       <div className="rg-grow rg-stack rg-stack--tight">
         <strong>Path to Go</strong>
         <span>{message}</span>
+        {!toGo && path.evidenceGaps.length ? (
+          <ul className="rg-small" style={{ margin: 0, paddingLeft: 18 }}>
+            {path.evidenceGaps.map((gap) => (
+              <li key={gap}>{gap}</li>
+            ))}
+          </ul>
+        ) : null}
         <span className="rg-subtlest rg-small">
           Projected by the same engine, re-scoring every step so caps are respected. Projections assume today's evidence coverage.
         </span>
@@ -85,61 +95,42 @@ function PathSummary({ assessment, onSelect }: { assessment: ReleaseAssessment; 
   );
 }
 
+/** Re-scores the assessment on screen in the browser, with the same engine code and policy as the server. */
 function WhatIfPanel({
-  mode,
   assessment,
+  policy,
   selected,
   onClear,
 }: {
-  mode: DataSourceMode;
   assessment: ReleaseAssessment;
+  policy: ScoringPolicy;
   selected: Recommendation[];
   onClear: () => void;
 }) {
-  // A string key keeps the effect from re-running when the parent re-renders with the same selection.
   const fixesKey = selected.flatMap((r) => r.findingFingerprints).join('\n');
-  const [state, setState] = useState<{ loading: boolean; data?: WhatIfResponse; error?: unknown }>({ loading: true });
-
-  useEffect(() => {
-    let cancelled = false;
-    setState((s) => ({ ...s, loading: true }));
-    const timer = setTimeout(() => {
-      api
-        .simulateFixes(mode, assessment.release.id, fixesKey.split('\n'))
-        .then((data) => !cancelled && setState({ loading: false, data }))
-        .catch((error: unknown) => !cancelled && setState({ loading: false, error }));
-    }, 150);
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [mode, assessment.release.id, fixesKey]);
-
-  const data = state.data;
+  const projected = useMemo(
+    () => projectOutcome(projectionInput(assessment), new Set(fixesKey.split('\n')), policy),
+    [assessment, policy, fixesKey],
+  );
   return (
     <section className="rg-whatif" aria-label="What-if result" aria-live="polite">
       <div className="rg-grow rg-stack rg-stack--tight">
         <span className="rg-label">
           What-if · {selected.length} {selected.length === 1 ? 'fix' : 'fixes'} selected
         </span>
-        {state.error ? (
-          <span className="rg-small">{describeError(state.error).message}</span>
-        ) : data ? (
-          <span className="rg-row">
-            <span>
-              Risk <strong>{data.current.score}</strong> → <strong className="rg-whatif__score">{data.projected.score}</strong>{' '}
-              <span className="rg-subtlest">({RISK_LEVEL_LABEL[data.projected.riskLevel]})</span>
-            </span>
-            <VerdictBadge status={data.current.status} />
-            <span aria-hidden="true">→</span>
-            <VerdictBadge status={data.projected.status} />
-            <span className="rg-subtlest rg-small">
-              {data.projected.remainingGates === 0 ? 'No release blockers left' : `${data.projected.remainingGates} release blocker(s) left`}
-            </span>
+        <span className="rg-row">
+          <span>
+            Risk <strong>{assessment.score}</strong> → <strong className="rg-whatif__score">{projected.score}</strong>{' '}
+            <span className="rg-subtlest">({RISK_LEVEL_LABEL[projected.riskLevel]})</span>
           </span>
-        ) : null}
+          <VerdictBadge status={assessment.readiness.status} />
+          <span aria-hidden="true">→</span>
+          <VerdictBadge status={projected.status} />
+          <span className="rg-subtlest rg-small">
+            {projected.remainingGates === 0 ? 'No release blockers left' : `${projected.remainingGates} release blocker(s) left`}
+          </span>
+        </span>
       </div>
-      {state.loading ? <Spinner label="Calculating" /> : null}
       <button type="button" className="rg-button rg-button--subtle rg-button--small" onClick={onClear}>
         Clear
       </button>
@@ -149,18 +140,22 @@ function WhatIfPanel({
 
 export function RemediationTab({
   assessment,
-  mode,
+  policy,
   onSimulateFix,
   busyPatchId,
 }: {
   assessment: ReleaseAssessment;
-  mode: DataSourceMode;
+  policy: ScoringPolicy;
   onSimulateFix?: (patchId: string) => void;
   busyPatchId?: string;
 }) {
   const recs = assessment.recommendations;
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   useEffect(() => setSelectedIds([]), [assessment.assessmentId]);
+  const path = useMemo(
+    () => computePathToGo(projectionInput(assessment), assessment.recommendations, assessment.readiness.status, policy),
+    [assessment, policy],
+  );
 
   if (recs.length === 0) {
     return <EmptyState icon={<CheckCircleIcon size={32} />} title="Nothing to remediate" description="No findings require action for this release." />;
@@ -169,14 +164,14 @@ export function RemediationTab({
   const findingByFingerprint = new Map(assessment.findings.map((f) => [f.fingerprint, f]));
   const selected = recs.filter((r) => selectedIds.includes(r.id));
   const status = assessment.readiness.status;
-  const toConditional = status === 'NO_GO' || status === 'NEEDS_INVESTIGATION' ? stepsToReach(recs, 'GO_WITH_CONDITIONS') : undefined;
-  const toGo = status === 'GO' ? undefined : stepsToReach(recs, 'GO');
+  const toConditional = (status === 'NO_GO' || status === 'NEEDS_INVESTIGATION') && path.stepsToGoWithConditions ? path.stepsToGoWithConditions : undefined;
+  const toGo = status !== 'GO' && path.stepsToGo ? path.stepsToGo : undefined;
   const toggle = (id: string) => setSelectedIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
 
   return (
     <div className="rg-stack">
-      <PathSummary assessment={assessment} onSelect={(count) => setSelectedIds(recs.slice(0, count).map((r) => r.id))} />
-      {selected.length > 0 ? <WhatIfPanel mode={mode} assessment={assessment} selected={selected} onClear={() => setSelectedIds([])} /> : null}
+      <PathSummary assessment={assessment} path={path} onSelect={(count) => setSelectedIds(recs.slice(0, count).map((r) => r.id))} />
+      {selected.length > 0 ? <WhatIfPanel assessment={assessment} policy={policy} selected={selected} onClear={() => setSelectedIds([])} /> : null}
       <p className="rg-muted">
         Ordered so release blockers come first, then by the exact score reduction each fix produces. Tick steps to see what the release would look like
         if they were done.
@@ -186,8 +181,9 @@ export function RemediationTab({
           const finding = rec.findingFingerprints[0] ? findingByFingerprint.get(rec.findingFingerprints[0]) : undefined;
           const remediation = finding?.demoRemediation;
           const checked = selectedIds.includes(rec.id);
+          const projected = rec.projectedAfter ?? path.steps[index];
           const milestone =
-            index + 1 === toGo ? 'Go' : index + 1 === toConditional ? STATUS_LABEL[rec.projectedAfter?.status ?? 'GO_WITH_CONDITIONS'] : undefined;
+            index + 1 === toGo ? 'Go' : index + 1 === toConditional ? STATUS_LABEL[projected?.status ?? 'GO_WITH_CONDITIONS'] : undefined;
           return (
             <li key={rec.id} className="rg-stack rg-stack--tight">
               <div className={`rg-card${checked ? ' rg-card--selected' : ''}`} style={{ padding: 16 }}>
@@ -218,7 +214,7 @@ export function RemediationTab({
                     <div className="rg-meter" style={{ width: 120 }} aria-hidden="true">
                       <div className="rg-meter__fill rg-meter__fill--success" style={{ width: `${(rec.expectedScoreReduction / max) * 100}%` }} />
                     </div>
-                    {rec.projectedAfter ? <Projection outcome={rec.projectedAfter} /> : null}
+                    {projected ? <Projection outcome={projected} /> : null}
                     {remediation && onSimulateFix ? (
                       <button
                         type="button"

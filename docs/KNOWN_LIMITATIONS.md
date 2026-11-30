@@ -1,7 +1,7 @@
 # Known limitations
 
 ## Not yet verified on a live site
-The app has not been deployed yet. Deployment requires the owner's Atlassian credentials (`forge login`). Everything is validated offline: the manifest with Atlassian's validator, the backend with the Forge CLI's bundler, and 189 automated tests. No live integration is claimed as working until it is exercised on a site (see INTEGRATION_STATUS.md).
+The app has not been deployed yet. Deployment requires the owner's Atlassian credentials (`forge login`). Everything is validated offline: the manifest with Atlassian's validator, the backend with the Forge CLI's bundler, and 194 automated tests. No live integration is claimed as working until it is exercised on a site (see INTEGRATION_STATUS.md).
 
 ## Platform limitations
 * **`app.rovo` metadata** is documented as required from **5 Jan 2027** for apps with `rovo:skill`/`rovo:mcp`. The current Forge CLI schema (`@forge/manifest` 13.9.1 and 13.10.0-next.3) rejects it. Add the following once the CLI accepts it, otherwise deployments after 5 Jan 2027 will be blocked:

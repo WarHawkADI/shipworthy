@@ -5,6 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { invoke, resetPreviewState } from './preview/bridge-mock';
 import { App } from './App';
 import { IssueRisk } from './views/IssueRisk';
+import { RemediationTab } from './views/release/RemediationTab';
+import { assessRelease } from '../../../src/core/assessment';
+import { DEFAULT_POLICY } from '../../../src/core/policy';
+import { coverageAll, healthyContext, NOW, pullRequest, vulnerability } from '../../../test/fixtures/context';
 
 vi.mock('@forge/bridge', () => import('./preview/bridge-mock'));
 
@@ -216,5 +220,37 @@ describe('Release Gatekeeper UI', () => {
     expect(screen.getAllByText('Blocked by').length).toBeGreaterThan(0);
     expect(screen.getByText('refunds-api')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Engineering context' })).toBeInTheDocument();
+  });
+});
+
+describe('Path to Go summary', () => {
+  it('counts the steps to Go for a release that is already Go with conditions, beyond the stored projections', async () => {
+    const assessment = assessRelease(
+      healthyContext({ pullRequests: Array.from({ length: 35 }, (_, i) => pullRequest(`${i + 1}`, { status: 'OPEN', issueKeys: ['REL-1'] })) }),
+      { now: NOW },
+    );
+    expect(assessment.readiness.status).toBe('GO_WITH_CONDITIONS');
+    const user = userEvent.setup();
+    render(<RemediationTab assessment={assessment} policy={DEFAULT_POLICY} />);
+
+    const path = screen.getByRole('region', { name: 'Path to Go' });
+    expect(path).toHaveTextContent(/Complete steps 1–35 to reach Go \(projected risk 0\)/);
+    expect(screen.getByText(/After step 35, the release is projected to be/)).toBeInTheDocument();
+    await user.click(within(path).getByRole('button', { name: 'Select steps 1–35' }));
+    expect(screen.getByRole('region', { name: 'What-if result' })).toHaveTextContent(/Risk 24 → 0/);
+  });
+
+  it('names the missing evidence when fixing every finding cannot reach Go', () => {
+    const assessment = assessRelease(
+      healthyContext({ vulnerabilities: [vulnerability('1')], dependencies: [], coverage: coverageAll('complete', { dependencies: 'error' }) }),
+      { now: NOW },
+    );
+    expect(assessment.readiness.status).toBe('NO_GO');
+    render(<RemediationTab assessment={assessment} policy={DEFAULT_POLICY} />);
+
+    const path = screen.getByRole('region', { name: 'Path to Go' });
+    expect(path).toHaveTextContent(/Fixing every finding does not reach Go, because evidence is missing/);
+    expect(within(path).getByRole('listitem')).toHaveTextContent(/dependenc/i);
+    expect(within(path).queryByRole('button')).not.toBeInTheDocument();
   });
 });

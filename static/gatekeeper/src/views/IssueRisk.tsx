@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { DataSourceMode, IssueRiskResponse } from '../types';
 import { api } from '../lib/api';
 import { points, relativeTime } from '../lib/format';
@@ -36,6 +36,7 @@ export function IssueRisk({ mode, issueKey, releaseId: initialRelease, embedded 
   const [refreshing, setRefreshing] = useState(false);
   const [refreshError, setRefreshError] = useState<unknown>();
   const state = useAsync<IssueRiskResponse>(() => api.getIssueRisk(mode, { issueKey, releaseId }), [mode, issueKey, releaseId]);
+  useEffect(() => setRefreshError(undefined), [mode, issueKey, releaseId]);
   const data = state.data;
   const view = data?.view;
 
