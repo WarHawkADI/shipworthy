@@ -265,23 +265,23 @@ export class GatekeeperService {
           previousAgeSeconds < REASSESS_THROTTLE_SECONDS &&
           previous.policyVersion === policy.version));
     if (previous && reuse) {
-      return this.respond(scope, refreshAssessment(previous, now, policy), true);
+      return this.respond(scope, refreshAssessment(previous, now, policy), true, policy);
     }
 
     const context = await (await this.provider(mode)).collect(release);
     let assessment = assessRelease(context, { policy, now: this.now() });
     if (previous) assessment = { ...assessment, delta: computeDelta(previous, assessment) };
     const stored = await this.assessments.save(scope, assessment, summarizeAssessment(assessment));
-    return this.respond(scope, stored, false);
+    return this.respond(scope, stored, false, policy);
   }
 
-  private async respond(scope: AssessmentScope, assessment: ReleaseAssessment, fromCache: boolean): Promise<AssessmentResponse> {
+  private async respond(scope: AssessmentScope, assessment: ReleaseAssessment, fromCache: boolean, policy: ScoringPolicy): Promise<AssessmentResponse> {
     const { projectKey, id } = assessment.release;
     const [history, decisions] = await Promise.all([
       this.assessments.listHistory(scope, projectKey, id),
       this.decisions.list(scope.mode, projectKey, id),
     ]);
-    return { assessment, history, decisions, fromCache };
+    return { assessment, history, decisions, fromCache, policy };
   }
 
   /** Latest stored assessment, re-evaluated for freshness, or undefined. */
@@ -291,7 +291,8 @@ export class GatekeeperService {
     const scope = this.scope(mode);
     const cached = await this.assessments.getLatest(scope, projectKey, release.id);
     if (!cached) return undefined;
-    return this.respond(scope, refreshAssessment(cached, this.now(), await this.policy()), true);
+    const policy = await this.policy();
+    return this.respond(scope, refreshAssessment(cached, this.now(), policy), true, policy);
   }
 
   async issueRisk(

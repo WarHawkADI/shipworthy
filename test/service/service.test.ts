@@ -6,6 +6,7 @@ import type { ContextProvider } from '../../src/integrations/types';
 import type { ReleaseContext } from '../../src/models/evidence';
 import { blocker, coverageAll, healthyContext, issue } from '../fixtures/context';
 import { createHarness } from '../fixtures/harness';
+import { projectionInput, projectOutcome } from '../../src/core/what-if';
 
 const ALL_V240_PATCHES = [
   'v240-resolve-pay-231',
@@ -219,6 +220,20 @@ describe('settings', () => {
     const policy = await h.service().policy();
     expect(policy.thresholds.noGo).toBe(50);
     expect(policy.version).toContain('+custom');
+  });
+
+  it('returns the policy each assessment was refreshed with, so browser projections match the server', async () => {
+    const h = createHarness();
+    await h.service().assess('demo', undefined, 'demo-2.4.0');
+    await h.service().saveSettings({ noGo: 20, conditionalGo: 10 });
+
+    const reopened = await h.service().cachedAssessment('demo', undefined, 'demo-2.4.0');
+    expect(reopened?.policy.thresholds).toMatchObject({ noGo: 20, conditionalGo: 10 });
+    const { assessment, policy } = reopened!;
+    const firstThree = new Set(assessment.recommendations.slice(0, 3).flatMap((r) => r.findingFingerprints));
+    // With the startup (default) policy, steps 1-3 would project Go with conditions at 23; the server now says No-Go.
+    expect(assessment.recommendations[2]?.projectedAfter).toMatchObject({ score: 23, status: 'NO_GO' });
+    expect(projectOutcome(projectionInput(assessment), firstThree, policy)).toMatchObject({ score: 23, status: 'NO_GO' });
   });
 
   it('a stricter documentation policy changes the deterministic result', async () => {

@@ -81,6 +81,8 @@ export interface AssessmentResponse {
   history: AssessmentSummary[];
   decisions: DecisionRecord[];
   fromCache: boolean;
+  /** The policy this assessment was scored or refreshed with. Browser projections must use it, not the policy loaded at startup. */
+  policy: ScoringPolicy;
 }
 
 export interface IssueRiskResponse {

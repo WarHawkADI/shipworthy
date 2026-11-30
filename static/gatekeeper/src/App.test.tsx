@@ -150,6 +150,36 @@ describe('Release Gatekeeper UI', () => {
     expect(screen.queryByRole('region', { name: 'What-if result' })).not.toBeInTheDocument();
   });
 
+  it('projects with the policy the server used after an admin changes the thresholds', async () => {
+    const user = await openDemoDashboard();
+    await user.click(screen.getByRole('button', { name: 'Investigate v2.4.0' }));
+    await screen.findByRole('heading', { name: /No-Go:/ });
+    await user.click(screen.getByRole('button', { name: 'All releases' }));
+
+    await user.click(await screen.findByRole('button', { name: 'How scoring works' }));
+    const settings = screen.getByRole('region', { name: 'Settings' });
+    await user.clear(within(settings).getByLabelText('No-Go threshold (score)'));
+    await user.type(within(settings).getByLabelText('No-Go threshold (score)'), '20');
+    await user.clear(within(settings).getByLabelText('Go-with-conditions threshold (score)'));
+    await user.type(within(settings).getByLabelText('Go-with-conditions threshold (score)'), '10');
+    await user.click(within(settings).getByRole('button', { name: 'Save settings' }));
+    expect(await within(settings).findByRole('status')).toHaveTextContent('Saved');
+    await waitFor(() => expect(screen.getByText(/or score ≥ 20\./)).toBeInTheDocument());
+
+    await user.click(screen.getByRole('button', { name: /Back|All releases/ }));
+    await user.click(await screen.findByRole('button', { name: 'Investigate v2.4.0' }));
+    await screen.findByRole('heading', { name: /No-Go:/ });
+    await user.click(screen.getByRole('tab', { name: /Remediation plan/ }));
+    const path = screen.getByRole('region', { name: 'Path to Go' });
+    expect(path).toHaveTextContent(/Complete steps 1–4 to reach Go with conditions \(projected risk 13\), and steps 1–5 to reach Go/);
+    await user.click(screen.getByRole('checkbox', { name: /Include step 3 in the what-if/ }));
+    await user.click(screen.getByRole('checkbox', { name: /Include step 2 in the what-if/ }));
+    await user.click(screen.getByRole('checkbox', { name: /Include step 1 in the what-if/ }));
+    const whatIf = screen.getByRole('region', { name: 'What-if result' });
+    expect(whatIf).toHaveTextContent(/Risk 91 → 23/);
+    expect(within(whatIf).getAllByText('No-Go')).toHaveLength(2);
+  });
+
   it('copies a Markdown readiness brief, and shows it for manual copying when the clipboard is blocked', async () => {
     const user = await openDemoDashboard();
     await user.click(screen.getByRole('button', { name: 'Investigate v2.4.0' }));

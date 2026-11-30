@@ -158,7 +158,15 @@ export function ProjectPageApp() {
             />
           ) : null}
           {route.name === 'how-it-works' || route.name === 'settings' ? (
-            <HowItWorks boot={data} onBack={() => go({ mode, route: { name: 'dashboard' } })} onSettingsSaved={setSettingsOverride} />
+            <HowItWorks
+              boot={data}
+              onBack={() => go({ mode, route: { name: 'dashboard' } })}
+              onSettingsSaved={(saved) => {
+                setSettingsOverride(saved);
+                // Reload so the scoring explainer shows the thresholds the server now uses.
+                void boot.reload();
+              }}
+            />
           ) : null}
         </div>
       </main>

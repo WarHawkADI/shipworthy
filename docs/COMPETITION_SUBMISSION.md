@@ -49,7 +49,7 @@ The scores in all three are identical because they all call the same determinist
 - A **pure scoring engine** with weights, severity multipliers, per-category caps, gates, de-duplication across sources, confidence and evidence coverage, counterfactual remediation impact, cumulative path-to-Go projections, what-if scenarios and finding-level deltas.
 - **Production hardening**: a per-request time budget keeps every request inside Forge's 25 s (UI) and 55 s (agent) limits by degrading to partial evidence. Versioned storage splits very large assessments across KVS values. Issue views rebuild open risks from findings when stored evidence lists are trimmed.
 - **React 19 Custom UI** with Atlassian design tokens (light and dark), accessible tabs, a hand-built SVG blast-radius map (no chart libraries), loading/empty/error states, and a browser preview harness that runs the real engine. Automated axe-core checks cover WCAG 2.1 AA.
-- **198 automated tests** cover the scoring scenarios, projections, adapters, time budget, storage, resolvers, actions, security, UI and accessibility, and run in CI. Manifest validation and bundling run offline with Atlassian's own tooling.
+- **200 automated tests** cover the scoring scenarios, projections, adapters, time budget, storage, resolvers, actions, security, UI and accessibility, and run in CI. Manifest validation and bundling run offline with Atlassian's own tooling.
 
 ### Challenges
 - **Missing data must never look safe.** Release tools usually pass a release when an integration is disconnected. We separated "nothing linked" from "couldn't check". Both lower confidence, and too little evidence forces *Needs investigation* even when the score is low.

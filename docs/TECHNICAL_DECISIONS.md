@@ -37,7 +37,7 @@ Severity multipliers: critical 1.0 · high 0.7 · medium 0.4 · low 0.15 · info
 
 ## TD-5a Path to Go and what-if are engine projections
 **Decision:** Each remediation step carries `projectedAfter`, the score and verdict once that step and every earlier step are done. Any set of fixes can be simulated. Both use `projectOutcome` in `src/core/what-if.ts`, which re-scores the remaining findings with the normal scoring and readiness rules. Evidence coverage and confidence stay as they are today.
-* The UI what-if runs this same code in the browser, on the assessment the user is looking at, with the project's policy. It is instant, and it can never re-collect evidence or overwrite the stored assessment.
+* The UI what-if runs this same code in the browser, on the assessment the user is looking at. Every assessment response carries the policy the server scored or refreshed it with, and the browser projects with that policy, never the one loaded at startup, so a threshold change cannot split the page between two policies. It is instant, and it can never re-collect evidence or overwrite the stored assessment.
 * `simulate_release_fixes` (Rovo/MCP) runs it on the server, on the same assessment that `assess_release_readiness` reports when that is less than 15 minutes old.
 * `computePathToGo` reuses the stored per-step projections and computes any later steps on demand, so "steps to Go" is exact even beyond the stored steps. When fixing everything still cannot reach Go, it reports the missing evidence instead of the findings.
 **Why:**

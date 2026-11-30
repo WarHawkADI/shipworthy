@@ -69,7 +69,7 @@ export function ReleaseDetail({ boot, mode, releaseId, onBack, onDemoStateChange
 
   const copyBrief = async () => {
     if (!data) return;
-    const text = toReadinessBrief(data.assessment, boot.policy, { decision: data.decisions[0] });
+    const text = toReadinessBrief(data.assessment, data.policy, { decision: data.decisions[0] });
     try {
       await navigator.clipboard.writeText(text);
       setManualBrief(undefined);
@@ -219,10 +219,10 @@ export function ReleaseDetail({ boot, mode, releaseId, onBack, onDemoStateChange
               {tab === 'blast' ? <BlastRadiusTab assessment={data.assessment} /> : null}
               {tab === 'findings' ? <FindingsTab assessment={data.assessment} onSimulateFix={mode === 'demo' ? simulateFix : undefined} busyPatchId={busyPatchId} /> : null}
               {tab === 'remediation' ? (
-                <RemediationTab assessment={data.assessment} policy={boot.policy} onSimulateFix={mode === 'demo' ? simulateFix : undefined} busyPatchId={busyPatchId} />
+                <RemediationTab assessment={data.assessment} policy={data.policy} onSimulateFix={mode === 'demo' ? simulateFix : undefined} busyPatchId={busyPatchId} />
               ) : null}
               {tab === 'evidence' ? <EvidenceTab assessment={data.assessment} /> : null}
-              {tab === 'breakdown' ? <BreakdownTab assessment={data.assessment} policy={boot.policy} /> : null}
+              {tab === 'breakdown' ? <BreakdownTab assessment={data.assessment} policy={data.policy} /> : null}
               {tab === 'decisions' ? (
                 <DecisionsTab mode={mode} assessment={data.assessment} decisions={data.decisions} capabilities={boot.capabilities} onRecorded={onRecorded} />
               ) : null}
