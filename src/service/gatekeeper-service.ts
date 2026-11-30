@@ -268,8 +268,8 @@ export class GatekeeperService {
     const context = await (await this.provider(mode)).collect(release);
     let assessment = assessRelease(context, { policy, now: this.now() });
     if (previous) assessment = { ...assessment, delta: computeDelta(previous, assessment) };
-    await this.assessments.save(scope, assessment, summarizeAssessment(assessment));
-    return this.respond(scope, assessment, false);
+    const stored = await this.assessments.save(scope, assessment, summarizeAssessment(assessment));
+    return this.respond(scope, stored, false);
   }
 
   private async respond(scope: AssessmentScope, assessment: ReleaseAssessment, fromCache: boolean): Promise<AssessmentResponse> {

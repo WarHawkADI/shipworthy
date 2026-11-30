@@ -1,0 +1,60 @@
+# Architecture
+
+Release Gatekeeper is a single Forge app. Every interface — the Jira project page, the Jira issue panel, the Rovo agent and the MCP tools — calls the same service and the same deterministic engine, so they always agree.
+
+```mermaid
+flowchart LR
+  subgraph Interfaces
+    UI[Jira project page<br/>Custom UI]
+    PANEL[Jira issue panel<br/>Custom UI]
+    ROVO[Rovo agent + skill]
+    MCP[MCP clients<br/>Claude Code / Cursor]
+  end
+  UI -- invoke --> RES[Resolver handlers]
+  PANEL -- invoke --> RES
+  ROVO -- action --> ACT[Action handlers]
+  MCP -- rovo:mcp tool --> ACT
+  RES --> SVC[GatekeeperService]
+  ACT --> SVC
+  SVC --> ENG[Deterministic engine<br/>src/core]
+  SVC --> STORE[(Forge KVS<br/>cache · audit · settings)]
+  SVC --> PROV{Context provider}
+  PROV --> DEMO[Demo provider<br/>synthetic, labelled]
+  PROV --> LIVE[Live provider<br/>as the user]
+  LIVE --> JIRA[Jira REST]
+  LIVE --> TWG[Teamwork Graph API]
+  LIVE --> CONF[Confluence CQL]
+```
+
+## Layers
+
+| Layer | Path | Responsibility |
+|---|---|---|
+| Models | `src/models` | Data contracts shared by backend and UI (type-only imports in the UI) |
+| Engine | `src/core` | Pure, deterministic functions: normalise → findings → score → confidence → readiness → recommendations → delta. No I/O, no randomness, no clock reads (time is passed in) |
+| Integrations | `src/integrations` | Context providers. `demo/` (synthetic), `jira/` + `teamwork-graph/` + `confluence/` (live). All live calls go through `ProductFetcher`, backed by `api.asUser()` |
+| Storage | `src/storage` | `KeyValueStore` abstraction with a Forge KVS implementation and an in-memory one (tests, preview). Repositories for assessments, decisions, demo state, settings |
+| Service | `src/service` | `GatekeeperService`: the only orchestration layer. Caching, permissions, decisions, demo remediation, settings |
+| Security | `src/security` | Input validation for UI and LLM inputs, error mapping, access control |
+| Entry points | `src/resolvers`, `src/actions`, `src/index.ts` | Thin adapters from Forge resolver/action payloads to the service |
+| UI | `static/gatekeeper` | React 19 Custom UI (Vite). One bundle serves the project page and the issue panel |
+
+## Assessment pipeline
+
+1. **Collect** — the provider returns a `ReleaseContext`: issues, dependencies, pull requests, builds, deployments, vulnerabilities, components, documents, plus a per-category **coverage** record (`complete`, `empty`, `partial`, `unavailable`, `not_configured`, `error`) and provenance on every item.
+2. **Normalise** — canonical keys, de-duplication across sources (worst severity wins, issue links merged), deterministic ordering.
+3. **Derive findings** — ten rule families produce findings with *what was found*, *why it matters*, *affected entities*, *next step*, related issues, owner and provenance. Missing or unlinked evidence produces evidence-gap findings.
+4. **Score** — `points = weight × severity multiplier`, capped per category, clamped to 100; contributions are scaled so they add up to the score.
+5. **Confidence & coverage** — coverage is "could we look?"; confidence is "how much verified evidence, how fresh" (empty results get reduced credit; ageing evidence is discounted).
+6. **Readiness** — gates → No-Go; insufficient evidence → Needs investigation (even with a low score); otherwise Go with conditions / Go.
+7. **Recommendations** — exact counterfactual score reduction per fix (re-scored without the finding, so caps are honoured), gates first.
+8. **Delta** — compares with the previous assessment finding by finding.
+
+The result is cached per viewer for live data (permission-filtered evidence is never shared between users) and shared for the synthetic demo.
+
+## Trust boundaries
+
+* **Browser → resolvers**: payloads validated (`src/security/validation.ts`); project and issue keys come from the Forge context when the module provides them.
+* **LLM → actions**: every input is validated; identity comes from the Forge invocation context, never from inputs; decisions require an explicit decision value and a human justification; actions never compute scores themselves.
+* **External data → UI**: URLs from external systems are allowed only if `http(s)`; text is truncated; no HTML rendering.
+* **App → Atlassian APIs**: read-only scopes; all product reads `asUser()`; no egress, no remotes.

@@ -1,0 +1,70 @@
+# Judge setup guide
+
+Release Gatekeeper works on any Jira Cloud site. **The full 5-minute demo needs no setup beyond installing the app**: it includes a synthetic, clearly labelled demo workspace (project `PAY`, releases v2.4.0 and v2.5.0). Live data works on any project with versions.
+
+## Requirements
+
+| Feature | Requirement |
+|---|---|
+| Jira dashboard, release detail, issue panel, decisions, demo workspace | Jira Cloud. Installing user must be a site admin |
+| Rovo agent and skill | Site with **Rovo** activated (judges' sites have Rovo; free *Cloud developer* sites do not) |
+| MCP tools from Claude Code / Cursor | Rovo activated, plus an admin enabling the app's MCP tools (step 3) |
+| Live pull requests / deployments | Teamwork Graph available and dev tools connected to Jira |
+| Live runbook checks | App connected to Confluence (optional) and pages labelled `runbook` |
+
+## 1. Install
+
+1. Open the installation link from the Devpost submission.
+2. Choose your site and **Jira**, review the scopes (all read-only) and confirm. Installing apps with Teamwork Graph scopes requires an organization admin.
+3. Optional, for runbook checks: open the same link again and choose **Confluence** to connect the optional Confluence app.
+
+## 2. Try the Jira experience (2 minutes)
+
+1. Open any Jira project, then **Apps → Release Gatekeeper** in the project sidebar.
+2. Switch the **Data source** toggle to **Demo workspace**.
+3. Click **Assess 2 releases**. v2.4.0 is **No-Go (91, Critical)**, v2.5.0 is **Go (4, Low)**.
+4. Click **Investigate** on v2.4.0. Then:
+   * **Findings**: three blockers, each explaining what was found, why it matters, what is affected and what to do next.
+   * **Simulate: resolve PAY-231** shows remediation: risk 91 → 75, with a finding-by-finding explanation.
+   * **Score breakdown** shows every weight, cap and multiplier.
+   * **Decisions**: record a Go/No-Go with a justification and see the audit trail. A Go against a No-Go must be acknowledged as an override.
+5. Click any work item chip, such as `PAY-201`, to see the issue-level risk view. The same view appears as the **Release risk** issue panel on real issues.
+6. Use **Reset demo** (top banner) to start over.
+
+For live data, switch back to **Live data** in a project that has unreleased versions.
+
+## 3. Rovo agent (1 minute)
+
+1. Open **Rovo Chat** and choose the **Release Gatekeeper** agent.
+2. Try:
+   * "Is v2.4.0 in the demo workspace safe to deploy?"
+   * "What should the team fix first?"
+   * "Which components could be affected?"
+   * "Record a No-Go for v2.4.0 in the demo workspace because the CVE is still open."
+3. The agent calls the app's deterministic actions. The numbers match the Jira page exactly.
+
+## 4. MCP from Claude Code or Cursor (optional)
+
+1. An admin enables the tools: **Atlassian Administration → Apps → Sites → *your site* → Connected apps → Release Gatekeeper → Tools**. Turn on the Release Gatekeeper tools.
+2. In Claude Code:
+   ```bash
+   claude mcp add --transport http release-gatekeeper https://mcp.atlassian.com/forge/<APP_ID_UUID>
+   ```
+   Run `/mcp` inside Claude Code to complete the OAuth 2.1 consent, then ask: *"Use release-gatekeeper to analyze the blast radius of v2.4.0 in the demo workspace."*
+3. In Cursor, add to `.cursor/mcp.json`:
+   ```json
+   { "mcpServers": { "release-gatekeeper": { "url": "https://mcp.atlassian.com/forge/<APP_ID_UUID>" } } }
+   ```
+
+`<APP_ID_UUID>` is given in the submission (the UUID part of the app ID).
+
+If a live tool reports `CONSENT_REQUIRED`, open Release Gatekeeper once in Jira and allow access. This is a documented Atlassian limitation for third-party MCP clients. Demo-workspace tools work regardless.
+
+## Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| Live data shows "Nothing linked" for pull requests or deployments | Dev tools are not connected to this Jira site. This is expected, and it lowers confidence rather than counting as safe |
+| Runbooks show "Not configured" | Connect the app to Confluence (install step 3) |
+| Vulnerabilities / builds show "Not configured" | The optional Teamwork Graph persisted queries are not enabled on this installation (see ADMIN_GUIDE.md) |
+| The agent is missing in Rovo | The site does not have Rovo activated |

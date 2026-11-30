@@ -1,0 +1,32 @@
+# Known limitations
+
+## Not yet verified on a live site
+The app has not been deployed yet. Deployment requires the owner's Atlassian credentials (`forge login`). Everything is validated offline: the manifest with Atlassian's validator, the backend with the Forge CLI's bundler, and 160 automated tests. No live integration is claimed as working until it is exercised on a site (see INTEGRATION_STATUS.md).
+
+## Platform limitations
+* **`app.rovo` metadata** is documented as required from **5 Jan 2027** for apps with `rovo:skill`/`rovo:mcp`. The current Forge CLI schema (`@forge/manifest` 13.9.1 and 13.10.0-next.3) rejects it. Add the following once the CLI accepts it, otherwise deployments after 5 Jan 2027 will be blocked:
+  ```yaml
+  app:
+    rovo:
+      tag: relgate
+      description: Deterministic release readiness and blast-radius risk for Jira releases
+      keywords: [release-readiness, risk, go-no-go]
+  ```
+* **Component health in live mode is unknown.** No documented API gives a Jira-installed Forge app per-component health. Teamwork Graph's `CompassComponent` has no score, and Compass is being phased out and is not supported for cross-product compatibility. Health scoring is demonstrated with demo data; live components report ownership only and their coverage is *partial*.
+* **Teamwork Graph is in Preview.** Curated queries return at most 25 rows per page. Development signals are queried for up to 30 work items per release (open items first; configurable via `TWG_MAX_ISSUES`), and coverage is marked *partial* when more exist.
+* **Vulnerabilities and builds** require persisted queries registered by an app contributor (no curated field exists). Until configured they show *Not configured*.
+* **Missing graph scopes return empty results, not errors.** If an admin disables a graph scope, those signals appear as *Nothing linked*. The app treats that as unverified, but cannot distinguish it from "nothing connected".
+* **Third-party MCP clients and `asUser()`**: Atlassian documents that remote calls can fail without a consent entry. Live tools then return `CONSENT_REQUIRED`; the app never falls back to app-level access.
+* **Confluence** runbook discovery requires connecting the optional Confluence app. Runbooks are matched to components by name in the title or excerpt, which is a heuristic.
+* **Multiple-app compatibility** means a Marketplace listing must be paid (Atlassian rule).
+* **Rovo confirmation for decisions**: `record_release_decision` is a CREATE action and the agent prompt requires explicit user confirmation, but whether Rovo shows a platform confirmation card is not documented per action verb.
+
+## Product limitations
+* Dependency analysis covers "is blocked by" and "depends on" issue links one level deep. It does not follow transitive chains.
+* Work-item-level attribution splits each finding evenly across its related work items.
+* Only unreleased (optionally released) versions of the current project are listed; cross-project releases are not aggregated.
+* Live assessments are cached per user, so two users may see different evidence (by design: permission-filtered data is never shared).
+
+## Development environment notes
+* The Forge CLI 16 requires Node ≥ 22.23.4. This machine has 22.23.3, so a checksum-verified portable Node 22.23.5 lives in `.tools/` (git-ignored) for running the CLI.
+* TypeScript is pinned to 6.0.x because typescript-eslint does not support TypeScript 7 yet.

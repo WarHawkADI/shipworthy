@@ -1,0 +1,30 @@
+# TODO
+
+## Done
+- [x] Research: Forge modules (schema-verified), Teamwork Graph query API, Rovo agent/skill/actions, Rovo MCP, Codegeist 2026 rules
+- [x] Deterministic engine: weights, multipliers, caps, gates, de-duplication, confidence, coverage, freshness, readiness, recommendations, deltas
+- [x] Live adapters: Jira REST, Teamwork Graph (curated + persisted), Confluence CQL, retries and partial results
+- [x] Demo workspace: v2.4.0 (No-Go) and v2.5.0 (Go), reversible remediation, reset
+- [x] Forge KVS storage: per-user cache, append-only decision audit, settings
+- [x] Custom UI: dashboard, release detail (5 tabs), issue panel, how-it-works, settings, empty/loading/error states
+- [x] Rovo agent, `release-readiness-audit` skill, 6 actions, `rovo:mcp`
+- [x] 160 tests (unit, integration, security, UI); lint; typecheck; offline manifest validation; Forge bundle check; security scan
+- [x] Documentation, demo script, Devpost draft
+
+## Needs owner credentials / tenant
+- [ ] `forge login` and `forge register` (real app ID in `manifest.yml`)
+- [ ] `forge deploy` and `forge install` on a Rovo-enabled demo site (`forge site provision`)
+- [ ] Live verification: Jira dashboard, issue panel, Teamwork Graph signals, Confluence runbooks
+- [ ] Live verification: Rovo agent conversation and skill
+- [ ] Live verification: MCP tools via Claude Code (enable tools in Atlassian Administration)
+- [ ] Register TWG persisted queries and set `TWG_QUERY_KEY_*` variables
+- [ ] Production deploy and Sharing installation link
+- [ ] Record the 5-minute video, submit on Devpost before 22 Dec 2026 12:00 PT
+
+## Before 5 Jan 2027
+- [ ] Add `app.rovo` metadata once the Forge CLI schema accepts it (see KNOWN_LIMITATIONS.md)
+
+## Nice to have
+- [ ] Transitive dependency chains
+- [ ] Optional live seeding script for a sandbox project
+- [ ] Marketplace listing (paid listing required for multi-app compatibility)

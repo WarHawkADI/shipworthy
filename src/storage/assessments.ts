@@ -20,6 +20,46 @@ export interface ReleaseSummaryIndexEntry {
 
 const LIVE_CACHE_TTL_SECONDS = 30 * 24 * 3600;
 const HISTORY_LIMIT = 20;
+/** Forge KVS limits a single value to 240 KiB; stay well below it. */
+const MAX_STORED_BYTES = 200_000;
+
+function byteLength(value: unknown): number {
+  return new TextEncoder().encode(JSON.stringify(value)).length;
+}
+
+/**
+ * Keep the stored assessment under the storage value limit by trimming the
+ * evidence lists shown in the UI. Findings, scores and recommendations are
+ * never trimmed, so the verdict and its explanation stay complete.
+ */
+export function fitForStorage(assessment: ReleaseAssessment, maxBytes = MAX_STORED_BYTES): ReleaseAssessment {
+  if (byteLength(assessment) <= maxBytes) return assessment;
+  const limits = [60, 25, 10, 0];
+  for (const limit of limits) {
+    const e = assessment.entities;
+    const trimmed: ReleaseAssessment = {
+      ...assessment,
+      entities: {
+        issues: e.issues.slice(0, limit),
+        dependencies: e.dependencies.slice(0, limit),
+        pullRequests: e.pullRequests.slice(0, limit),
+        builds: e.builds.slice(0, limit),
+        deployments: e.deployments.slice(0, limit),
+        vulnerabilities: e.vulnerabilities.slice(0, limit),
+        components: e.components.slice(0, limit),
+        documents: e.documents.slice(0, limit),
+      },
+      warnings: [
+        ...assessment.warnings,
+        limit > 0
+          ? `Evidence lists were shortened to ${limit} items per category to fit storage limits; scoring used all evidence.`
+          : 'Evidence lists were omitted from the stored assessment to fit storage limits; scoring used all evidence.',
+      ],
+    };
+    if (byteLength(trimmed) <= maxBytes) return trimmed;
+  }
+  throw new Error('The assessment is too large to store. Reduce MAX_RELEASE_ISSUES and retry.');
+}
 
 function scopeSegment(scope: AssessmentScope): string {
   if (scope.mode === 'demo') return 'shared';
@@ -50,10 +90,11 @@ export class AssessmentRepository {
     return this.store.get<ReleaseAssessment>(this.latestKey(scope, projectKey, releaseId));
   }
 
-  async save(scope: AssessmentScope, assessment: ReleaseAssessment, summary: AssessmentSummary): Promise<void> {
+  async save(scope: AssessmentScope, assessment: ReleaseAssessment, summary: AssessmentSummary): Promise<ReleaseAssessment> {
     const ttl = scope.mode === 'live' ? { ttlSeconds: LIVE_CACHE_TTL_SECONDS } : undefined;
     const { projectKey, id: releaseId, name } = assessment.release;
-    await this.store.set(this.latestKey(scope, projectKey, releaseId), assessment, ttl);
+    const stored = fitForStorage(assessment);
+    await this.store.set(this.latestKey(scope, projectKey, releaseId), stored, ttl);
     const entry: ReleaseSummaryIndexEntry = { releaseId, releaseName: name, summary };
     await this.store.set(`${this.summaryPrefix(scope, projectKey)}${releaseId}`, entry, ttl);
     const historyPrefix = this.historyPrefix(scope, projectKey, releaseId);
@@ -64,6 +105,7 @@ export class AssessmentRepository {
     if (excess > 0) {
       for (const item of history.slice(0, excess)) await this.store.delete(item.key);
     }
+    return stored;
   }
 
   async listSummaries(scope: AssessmentScope, projectKey: string): Promise<Map<string, ReleaseSummaryIndexEntry>> {

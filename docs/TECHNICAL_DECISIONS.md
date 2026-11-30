@@ -1,0 +1,68 @@
+# Technical decisions
+
+## TD-1 One deterministic engine, many interfaces
+**Decision:** All scoring lives in `src/core` as pure functions; the UI resolvers and the Rovo/MCP actions call the same `GatekeeperService`.
+**Why:** The brief requires identical answers across Jira, Rovo and MCP and forbids the LLM from computing risk. A test (`test/actions/actions.test.ts`) asserts the UI, Rovo and MCP paths return the same score for the same release.
+
+## TD-2 Transparent, capped, additive scoring
+**Decision:** `points = category weight × severity multiplier`, per-category caps, clamp at 100, contributions scaled to sum to the score.
+
+| Category | Weight | Cap |
+|---|---|---|
+| Open blocking dependencies | 22 | 40 |
+| Security vulnerabilities | 28 | 40 |
+| Failed deployments & builds | 18 | 30 |
+| Unmerged pull requests | 12 | 24 |
+| Unhealthy components | 14 | 20 |
+| Unfinished release scope | 10 | 15 |
+| Missing component ownership | 8 | 10 |
+| Missing runbooks | 10 | 15 |
+| Stale documentation | 8 | 10 |
+| Missing evidence | 6 | 15 |
+
+Severity multipliers: critical 1.0 · high 0.7 · medium 0.4 · low 0.15 · info 0. Risk levels: Low 0–19, Moderate 20–39, Elevated 40–59, High 60–79, Critical 80–100.
+**Why:** Easy to explain in one sentence, impossible for one noisy category to dominate, and every number appears in the UI's "Score breakdown".
+
+## TD-3 Gates and readiness order
+**Decision:** Gates (critical blocker, critical vulnerability, failed/rolled-back production deployment) force **No-Go** regardless of score. Then *Needs investigation* if required evidence (work items, dependencies) is missing, coverage < 60% or confidence < 60%. Then *Go with conditions* (high-severity finding or score ≥ 20). Otherwise *Go*.
+**Why:** A single critical issue must block even if the total looks moderate, and missing data must never look safe.
+
+## TD-4 Missing data is not proof of safety
+**Decision:** Coverage states distinguish *empty* (source checked, nothing linked) from *unavailable / not configured / error*. Empty external sources earn only 25% confidence credit; unavailable sources produce evidence-gap findings. Dependencies are the exception (links come with the issues, so "no links" is a verified fact).
+**Why:** The most dangerous failure mode of a release gate is silently passing a release because an integration was disconnected.
+
+## TD-5 Counterfactual remediation impact
+**Decision:** A recommendation's expected score reduction is computed by re-scoring without the finding.
+**Why:** With caps, naive subtraction is wrong (fixing one of two capped blockers removes 18, not 22 points). Tested in `test/core/recommendations.test.ts`.
+
+## TD-6 Teamwork Graph via curated + persisted queries
+**Decision:** Pull requests and deployments use documented curated fields; vulnerabilities and builds use persisted Cypher queries registered by a contributor and configured with Forge environment variables.
+**Why:** Raw Cypher is unavailable to new apps. Curated queries need no setup; persisted ones are explicit and reported as `not_configured` until enabled.
+
+## TD-7 No component health in live mode
+**Decision:** Live component health is reported as *unknown*; health scoring is exercised with demo data only.
+**Why:** No documented API gives a Jira-installed Forge app per-component health (Teamwork Graph's `CompassComponent` has no score; Compass is being phased out and is not supported for cross-product compatibility). Inventing health would violate "never present fabricated data as live".
+
+## TD-8 User-context access only
+**Decision:** Every product read uses `api.asUser()`. Teamwork Graph supports only user context anyway. No `asApp()` fallback for product data (enforced by `npm run security:scan`).
+**Why:** Agents and MCP clients must never see more than the invoking user. Live assessments are cached per user for the same reason.
+
+## TD-9 Append-only decision audit
+**Decision:** Each decision is a new KVS key written with `FAIL_IF_EXISTS`; sequence numbers are gap-free and robust to concurrent writers and stale listings. Overrides of the engine recommendation are flagged. The stored assessment snapshot is aggregate-only (no entity titles).
+
+## TD-10 Demo data as a separate, labelled data source
+**Decision:** A synthetic "Payments Platform" workspace (`mode: 'demo'`) with reversible remediation patches. Every demo evidence item has `source: 'demo'`; the UI, Rovo and MCP outputs say "DEMO DATA".
+**Why:** The 5-minute judge demo must be reproducible on any site without depending on connected dev tools, while never mixing synthetic and live data.
+
+## TD-11 Custom UI (React) rather than UI Kit
+**Decision:** One Vite/React 19 bundle for the project page and the issue panel, styled with Atlassian design tokens (`view.theme.enable()`), so it follows light and dark themes.
+**Why:** The dashboard needs gauges, stacked bars, sparklines and dense tables. A browser preview (`--mode preview`) runs the real engine against the demo workspace for fast iteration and tests.
+
+## TD-12 Toolchain
+* TypeScript 6.0 (typescript-eslint does not support 7.x yet); the Forge CLI's bundler (ts-loader) compiles it successfully.
+* Node 22 runtime (`nodejs22.x`, arm64). Forge CLI 16 requires Node ≥ 22.23.4.
+* Vitest 5 (backend in Node, UI in jsdom), ESLint 10.
+
+## TD-13 Cross-product compatibility for Confluence
+**Decision:** `app.compatibility: jira required, confluence optional`.
+**Why:** Documented way for a Jira app to call Confluence APIs. Trade-off: multi-app apps can only be listed on Marketplace as paid apps.

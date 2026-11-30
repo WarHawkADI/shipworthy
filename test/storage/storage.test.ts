@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { assessRelease, summarizeAssessment } from '../../src/core/assessment';
-import { AssessmentRepository } from '../../src/storage/assessments';
+import { AssessmentRepository, fitForStorage } from '../../src/storage/assessments';
 import { DecisionRepository } from '../../src/storage/decisions';
 import { DemoStateRepository } from '../../src/storage/demo-state';
 import { buildKey, keySegment, MemoryKeyValueStore, type KeyValueStore } from '../../src/storage/kv';
 import type { DecisionRecord } from '../../src/models/decision';
-import { healthyContext, NOW } from '../fixtures/context';
+import { healthyContext, issue, NOW } from '../fixtures/context';
 
 const summary = () => summarizeAssessment(assessRelease(healthyContext(), { now: NOW }));
 
@@ -122,6 +122,26 @@ describe('assessment cache', () => {
     const history = await repo.listHistory({ mode: 'demo' }, 'REL', '10001');
     expect(history).toHaveLength(20);
     expect((history[19]?.assessedAt ?? '') > (history[0]?.assessedAt ?? '')).toBe(true);
+  });
+});
+
+describe('storage size guard', () => {
+  it('trims stored evidence lists for very large releases but keeps every finding and the score', () => {
+    const issues = Array.from({ length: 400 }, (_, i) =>
+      issue(`REL-${i + 1}`, { summary: `A long work item summary number ${i + 1} `.repeat(4), status: 'In Progress', statusCategory: 'indeterminate' }),
+    );
+    const big = assessRelease(healthyContext({ issues }), { now: NOW });
+    const stored = fitForStorage(big, 60_000);
+    expect(new TextEncoder().encode(JSON.stringify(stored)).length).toBeLessThanOrEqual(60_000);
+    expect(stored.entities.issues.length).toBeLessThan(big.entities.issues.length);
+    expect(stored.findings).toEqual(big.findings);
+    expect(stored.score).toBe(big.score);
+    expect(stored.warnings.at(-1)).toContain('scoring used all evidence');
+  });
+
+  it('leaves normal assessments untouched', () => {
+    const a = assessRelease(healthyContext(), { now: NOW });
+    expect(fitForStorage(a)).toBe(a);
   });
 });
 
