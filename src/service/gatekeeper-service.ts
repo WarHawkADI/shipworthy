@@ -1,6 +1,6 @@
 import { assessRelease, refreshAssessment, summarizeAssessment } from '../core/assessment';
 import { computeDelta } from '../core/delta';
-import { buildIssueRiskView } from '../core/issue-risk';
+import { buildIssueRiskView, isIssueScopeCapped, wasIssueAssessed } from '../core/issue-risk';
 import { resolvePolicy, type PolicyOverrides } from '../core/policy';
 import { DEMO_PROJECT_KEY, DEMO_PROJECT_NAME, findDemoPatch } from '../integrations/demo/dataset';
 import { RUNBOOK_LABEL_PATTERN } from '../integrations/confluence/runbook-label';
@@ -128,7 +128,7 @@ export class GatekeeperService {
       created = this.deps.demoProvider(this.demoState);
     } else {
       if (!this.deps.liveProvider) {
-        throw new AppError('VALIDATION', 'Live data is not available in this environment.', 'Switch to the demo workspace.');
+        throw new AppError('UNAVAILABLE', 'Live data is not available in this environment.', 'Switch to the demo workspace.');
       }
       created = this.deps.liveProvider(await this.settings());
     }
@@ -294,7 +294,7 @@ export class GatekeeperService {
   async issueRisk(
     mode: DataSourceMode,
     issueKey: string,
-    options: { releaseId?: string; assessIfMissing?: boolean; maxAgeMinutes?: number } = {},
+    options: { releaseId?: string; assessIfMissing?: boolean; maxAgeMinutes?: number; force?: boolean } = {},
   ): Promise<IssueRiskResponse> {
     const provider = await this.provider(mode);
     const lookup = await provider.findIssueReleases(issueKey);
@@ -303,15 +303,27 @@ export class GatekeeperService {
     if (releases.length === 0) return { mode, issueKey, releases: [] };
     const selected = options.releaseId ? releases.find((r) => r.id === options.releaseId) : releases[0];
     if (!selected) throw notFound(`${issueKey} is not part of release ${options.releaseId}.`);
+    // Jira resolves a moved work item to its current key, which is the key the assessment scope uses.
+    const key = lookup.issue.key.toUpperCase() || issueKey;
     const scope = this.scope(mode);
     let assessment = await this.assessments.getLatest(scope, lookup.projectKey, selected.id);
-    const stale = assessment && options.maxAgeMinutes !== undefined && ageMinutes(assessment.assessedAt, this.now()) > options.maxAgeMinutes;
-    if ((!assessment || stale) && options.assessIfMissing) {
-      assessment = (await this.assess(mode, lookup.projectKey, selected.id, { maxAgeMinutes: options.maxAgeMinutes })).assessment;
+    if (options.force) {
+      assessment = (await this.assess(mode, lookup.projectKey, selected.id, { force: true, throttle: true })).assessment;
+    } else if (options.assessIfMissing) {
+      const tooOld =
+        !assessment || (options.maxAgeMinutes !== undefined && ageMinutes(assessment.assessedAt, this.now()) > options.maxAgeMinutes);
+      // A cached assessment that never saw this work item (for example, it joined the release later) cannot
+      // describe its risk. Re-collecting cannot help when the scope was capped at the analysis limit.
+      const missesIssue = assessment !== undefined && !wasIssueAssessed(assessment, key) && !isIssueScopeCapped(assessment);
+      if (tooOld) {
+        assessment = (await this.assess(mode, lookup.projectKey, selected.id, { maxAgeMinutes: options.maxAgeMinutes })).assessment;
+      } else if (missesIssue) {
+        assessment = (await this.assess(mode, lookup.projectKey, selected.id, { force: true, throttle: true })).assessment;
+      }
     }
     if (!assessment) return { mode, issueKey, releases, selectedReleaseId: selected.id, needsAssessment: true };
     const refreshed = refreshAssessment(assessment, this.now(), await this.policy());
-    return { mode, issueKey, releases, selectedReleaseId: selected.id, view: buildIssueRiskView(refreshed, issueKey) };
+    return { mode, issueKey, releases, selectedReleaseId: selected.id, view: buildIssueRiskView(refreshed, key, lookup.issue) };
   }
 
   async listDecisions(mode: DataSourceMode, projectKeyInput: string | undefined, releaseId: string): Promise<DecisionRecord[]> {

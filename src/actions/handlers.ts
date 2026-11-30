@@ -48,13 +48,23 @@ function failure(error: unknown): ActionResult {
   };
 }
 
+const isBlank = (value: unknown): boolean => value === undefined || value === null || (typeof value === 'string' && value.trim() === '');
+
 function projectFrom(payload: ActionPayload, mode: 'live' | 'demo'): string | undefined {
   if (mode === 'demo') return undefined;
   const explicit = payload.projectKey;
-  if (explicit !== undefined && explicit !== null && explicit !== '') return parseProjectKey(explicit);
+  if (!isBlank(explicit)) return parseProjectKey(explicit);
   const fromContext = payload.context?.jira?.projectKey;
   if (typeof fromContext === 'string' && fromContext) return parseProjectKey(fromContext);
   return parseProjectKey(undefined);
+}
+
+/** Models sometimes send an empty issueKey; fall back to the work item the user is viewing. */
+function issueFrom(payload: ActionPayload): string {
+  const explicit = payload.issueKey;
+  if (!isBlank(explicit)) return parseIssueKey(explicit);
+  const fromContext = payload.context?.jira?.issueKey;
+  return parseIssueKey(typeof fromContext === 'string' ? fromContext : undefined);
 }
 
 export function createActionHandlers(factory: ServiceFactory): Record<string, ActionHandler> {
@@ -182,8 +192,7 @@ export function createActionHandlers(factory: ServiceFactory): Record<string, Ac
 
     'get_issue_release_risk': run('get_issue_release_risk', async (payload, context) => {
       const { p, service, mode } = setup(payload, context);
-      const fromContext = p.context?.jira?.issueKey;
-      const issueKey = parseIssueKey(p.issueKey ?? (typeof fromContext === 'string' ? fromContext : undefined));
+      const issueKey = issueFrom(p);
       const result = await service.issueRisk(mode, issueKey, { assessIfMissing: true, maxAgeMinutes: REPORT_MAX_AGE_MINUTES });
       if (!result.view) {
         return {
@@ -199,9 +208,20 @@ export function createActionHandlers(factory: ServiceFactory): Record<string, Ac
         dataSource: mode === 'demo' ? 'DEMO DATA (synthetic)' : 'Live data',
         issue: { key: v.issueKey, summary: v.issue?.summary, status: v.issue?.status },
         release: { id: v.release.id, name: v.release.name, verdict: STATUS_LABEL[v.releaseStatus], riskScore: v.releaseScore },
-        riskContributionPoints: v.contribution,
-        shareOfReleaseRiskPercent: v.shareOfReleaseRisk,
-        rankAmongIssues: v.rank ? `${v.rank} of ${v.rankedIssueCount}` : 'contributes no scored risk',
+        analysedInAssessment: v.inAssessedScope,
+        ...(v.inAssessedScope
+          ? {
+              riskContributionPoints: v.contribution,
+              shareOfReleaseRiskPercent: v.shareOfReleaseRisk,
+              rankAmongIssues: v.rank ? `${v.rank} of ${v.rankedIssueCount}` : 'contributes no scored risk',
+            }
+          : {
+              riskContributionPoints: null,
+              shareOfReleaseRiskPercent: null,
+              rankAmongIssues: 'not analysed',
+              note: v.scopeNote,
+              guidance: 'This work item was not part of the assessed evidence. Say its own risk is unknown; never say it carries no risk.',
+            }),
         risks: v.findings.map((f) => ({ title: f.title, severity: f.severity, points: round1(f.attributedPoints), nextStep: f.nextStep })),
         blockedBy: v.blockedBy.map((d) => ({ key: d.blockerKey, summary: d.blockerSummary, status: d.blockerStatus })),
         blocks: v.blocks.map((d) => ({ key: d.blockedKey })),

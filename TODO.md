@@ -8,8 +8,9 @@
 - [x] Forge KVS storage: per-user cache, append-only decision audit, settings
 - [x] Custom UI: dashboard, release detail (5 tabs), issue panel, how-it-works, settings, empty/loading/error states
 - [x] Rovo agent, `release-readiness-audit` skill, 6 actions, `rovo:mcp`
-- [x] 160 tests (unit, integration, security, UI); lint; typecheck; offline manifest validation; Forge bundle check; security scan
+- [x] 173 tests (unit, integration, security, UI); lint; typecheck; offline manifest validation; Forge bundle check; security scan
 - [x] Documentation, demo script, Devpost draft
+- [x] Optional live sandbox seeding script (`npm run seed:sandbox`, dry run by default)
 
 ## Needs owner credentials / tenant
 - [ ] `forge login` and `forge register` (real app ID in `manifest.yml`)
@@ -18,6 +19,7 @@
 - [ ] Live verification: Rovo agent conversation and skill
 - [ ] Live verification: MCP tools via Claude Code (enable tools in Atlassian Administration)
 - [ ] Register TWG persisted queries and set `TWG_QUERY_KEY_*` variables
+- [ ] Run `npm run seed:sandbox -- --apply` against a sandbox project and verify the live No-Go result (script written, not yet run live)
 - [ ] Production deploy and Sharing installation link
 - [ ] Record the 5-minute video, submit on Devpost before 22 Dec 2026 12:00 PT
 
@@ -26,5 +28,4 @@
 
 ## Nice to have
 - [ ] Transitive dependency chains
-- [ ] Optional live seeding script for a sandbox project
 - [ ] Marketplace listing (paid listing required for multi-app compatibility)

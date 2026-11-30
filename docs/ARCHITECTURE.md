@@ -52,6 +52,14 @@ flowchart LR
 
 The result is cached per viewer for live data (permission-filtered evidence is never shared between users) and shared for the synthetic demo.
 
+Forge KVS caps one value at 240 KiB, so large assessments are stored in steps (`src/storage/assessments.ts`):
+
+1. Evidence lists are shortened.
+2. If that is not enough, the details of findings below the top 40, the remediation plan and the change log are shortened.
+3. If the assessment still does not fit, its findings are split across part values, keyed by assessment ID, that are written before the record that references them.
+
+Every finding with its contribution and related work items, plus the score, the verdict and the full list of assessed work items (`scopeIssueKeys`), is always kept. Issue-level views can therefore tell "contributes no risk" apart from "was not part of the assessed evidence".
+
 ## Trust boundaries
 
 * **Browser → resolvers**: payloads validated (`src/security/validation.ts`); project and issue keys come from the Forge context when the module provides them.

@@ -45,7 +45,7 @@ The scores in all three are identical because they all call the same determinist
 - **Jira REST** for versions, enhanced JQL search, blocking links, components and permission checks. **Confluence CQL** for runbooks.
 - A **pure scoring engine** with weights, severity multipliers, per-category caps, gates, de-duplication across sources, confidence and evidence coverage, counterfactual remediation impact and finding-level deltas.
 - **React 19 Custom UI** with Atlassian design tokens (light and dark), accessible tabs, loading/empty/error states, and a browser preview harness that runs the real engine.
-- **160 automated tests** cover the scoring scenarios, adapters, storage, resolvers, actions, security and UI. Manifest validation and bundling run offline with Atlassian's own tooling.
+- **173 automated tests** cover the scoring scenarios, adapters, storage, resolvers, actions, security and UI. Manifest validation and bundling run offline with Atlassian's own tooling.
 
 ### Challenges
 - **Missing data must never look safe.** Release tools usually pass a release when an integration is disconnected. We separated "nothing linked" from "couldn't check". Both lower confidence, and too little evidence forces *Needs investigation* even when the score is low.

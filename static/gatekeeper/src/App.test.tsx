@@ -1,7 +1,7 @@
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { resetPreviewState } from './preview/bridge-mock';
+import { invoke, resetPreviewState } from './preview/bridge-mock';
 import { App } from './App';
 import { IssueRisk } from './views/IssueRisk';
 
@@ -27,6 +27,7 @@ describe('Release Gatekeeper UI', () => {
   it('shows a clear error state when live data is unavailable and offers the demo workspace', async () => {
     render(<App />);
     expect(await screen.findByText('Live data is not available in this environment.')).toBeInTheDocument();
+    expect(screen.getByText('Not available here')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Demo workspace' })).toBeInTheDocument();
   });
@@ -53,6 +54,18 @@ describe('Release Gatekeeper UI', () => {
     expect(await screen.findByText('No releases match your filters')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Clear filters' }));
     expect(await screen.findByText('v2.4.0')).toBeInTheDocument();
+  });
+
+  it('the Ready card lists releases that are Go or Go with conditions, matching its count', async () => {
+    for (const patchId of ['v240-resolve-pay-231', 'v240-resolve-plat-88', 'v240-patch-cve']) await invoke('applyDemoPatch', { patchId });
+    await invoke('assessRelease', { mode: 'demo', releaseId: 'demo-2.5.0' });
+    const user = await openDemoDashboard();
+    const ready = screen.getByRole('button', { name: /^Ready \(Go\)\s*2$/ });
+    await user.click(ready);
+    const table = screen.getByRole('table');
+    expect(within(table).getByText('v2.4.0')).toBeInTheDocument();
+    expect(within(table).getByText('v2.5.0')).toBeInTheDocument();
+    expect(within(table).getByText('Go with conditions')).toBeInTheDocument();
   });
 
   it('explains a risky release and demonstrates remediation with a score delta', async () => {
@@ -101,6 +114,17 @@ describe('Release Gatekeeper UI', () => {
     expect(screen.getByRole('heading', { name: 'How this score was calculated' })).toBeInTheDocument();
     expect(screen.getAllByText('capped').length).toBeGreaterThan(0);
     expect(screen.getByText(/evidence digest/)).toBeInTheDocument();
+  });
+
+  it('returns from a work item to the release it was opened from', async () => {
+    const user = await openDemoDashboard();
+    await user.click(screen.getByRole('button', { name: 'Investigate v2.4.0' }));
+    await screen.findByRole('heading', { name: /No-Go:/ });
+    const blockers = screen.getByRole('region', { name: 'Confirmed blockers' });
+    await user.click(within(blockers).getAllByRole('button', { name: 'PAY-201' })[0]!);
+    expect(await screen.findByRole('heading', { name: 'Release risk · PAY-201' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+    expect(await screen.findByRole('heading', { name: 'v2.4.0', level: 1 })).toBeInTheDocument();
   });
 
   it('renders the issue-level risk view for a work item', async () => {

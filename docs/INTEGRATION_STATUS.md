@@ -25,6 +25,7 @@ Legend: ✅ yes · ⚠️ partial / with caveat · ❌ no · ⏳ pending tenant 
 | `app.rovo` metadata | ✅ (docs) | ❌ | — | — | — | **Blocked by CLI schema**; add when supported (before 5 Jan 2027) |
 | Forge KVS storage | ✅ | ✅ | ✅ Logic tested with the in-memory store (same interface) | ⏳ | — | — |
 | Go/No-Go audit trail (append-only) | — | ✅ | ✅ Incl. concurrent-writer conflict | ⏳ | — | — |
+| Sandbox seeding script (`npm run seed:sandbox`, optional) | ✅ (OpenAPI spec) | ✅ | ⚠️ Lint and missing-credentials guard only; dry run by default | ⏳ | Jira project you administer, API token | Verifies "Blocks" link direction after creating it and recreates it if reversed |
 
 ## Known external-client caveat (MCP)
 

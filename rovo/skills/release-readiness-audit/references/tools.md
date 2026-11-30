@@ -14,3 +14,11 @@ All tools run as the current user, so results respect that user's Jira, Confluen
 `release` accepts a version name (`v2.4.0` or `2.4.0`) or a numeric Jira version id.
 
 Every successful result includes `ok: true`. Errors return `ok: false` with `error.message` and `error.hint`.
+
+Fields to read carefully:
+
+* `check_runbook_freshness` → `status`. Only `PASS` means the runbooks are fine.
+  * `ISSUES_FOUND`: missing or stale runbooks.
+  * `UNVERIFIED`: documentation could not be read, so runbook freshness is unknown.
+  * `COMPONENT_NOT_IN_RELEASE`: the requested component is not part of the release. Suggest a name from `componentsInScope`.
+* `get_issue_release_risk` → `analysedInAssessment`. When it is `false`, the work item was not part of the evidence, for example because the release has more work items than the analysis limit. Its points are `null`. Report its risk as unknown and relay `note`. Never say it carries no risk.

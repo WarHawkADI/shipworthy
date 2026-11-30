@@ -407,9 +407,7 @@ function documentationFindings(rc: RuleContext): DraftFinding[] {
   if (state !== 'complete' && state !== 'empty') return [];
   const runbooks = rc.context.documents.filter((d) => d.kind === 'runbook');
   const staleAfter = rc.policy.documentation.staleAfterDays;
-  const componentNames = rc.context.components.length
-    ? rc.context.components.map((c) => c.name)
-    : sortStrings(uniq(rc.context.issues.flatMap((i) => i.components)));
+  const componentNames = componentNamesInScope(rc.context.components, rc.context.issues);
   const findings: DraftFinding[] = [];
   const staleDocs = new Map<string, { doc: DocumentEvidence; components: string[] }>();
   const sources = coverage?.sources ?? [];
@@ -483,7 +481,11 @@ function documentationFindings(rc: RuleContext): DraftFinding[] {
       whyItMatters:
         'Outdated runbooks often reference retired infrastructure or obsolete rollback steps, which slows recovery when an incident occurs.',
       nextStep: `Review and update “${doc.title}”: confirm deployment, rollback and escalation steps reflect the current architecture.`,
-      entities: [{ type: 'document', key: doc.id, label: doc.title, url: doc.url }],
+      // Covered components are listed so a per-component runbook check never depends on trimmed document lists.
+      entities: [
+        { type: 'document', key: doc.id, label: doc.title, url: doc.url },
+        ...covered.map((name) => ({ type: 'component' as const, key: name, label: name })),
+      ],
       relatedIssueKeys: relatedToRelease(rc, issuesTouchingComponents(rc, covered)),
       sources: [doc.provenance],
     });

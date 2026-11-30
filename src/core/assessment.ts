@@ -9,8 +9,9 @@ import type { ReleaseContext } from '../models/evidence';
 import type { Finding, RiskCategory } from '../models/finding';
 import type { ScoringPolicy } from '../models/policy';
 import { digestOf } from '../utils/hash';
+import { sortStrings, uniq } from '../utils/text';
 import { computeConfidence, computeCoverage, computeFreshness } from './confidence';
-import { deriveFindings } from './findings';
+import { componentNamesInScope, deriveFindings } from './findings';
 import { normalizeContext } from './normalize';
 import { DEFAULT_POLICY, ENGINE_VERSION, riskLevelFor, severityRank } from './policy';
 import { determineReadiness } from './readiness';
@@ -149,6 +150,8 @@ export function assessRelease(context: ReleaseContext, options: AssessOptions = 
     recommendations: buildRecommendations(findings, policy),
     stats: computeStats(normalized, findings),
     entities,
+    scopeIssueKeys: sortStrings(uniq(normalized.issues.map((i) => i.key))),
+    scopeComponentNames: sortStrings(uniq(componentNamesInScope(normalized.components, normalized.issues))),
     warnings,
     inputDigest,
   };

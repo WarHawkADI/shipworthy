@@ -1,5 +1,5 @@
 import { router, view } from '@forge/bridge';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { DataSourceMode, PublicSettings } from './types';
 import { api } from './lib/api';
 import { useAsync } from './hooks/useAsync';
@@ -68,7 +68,18 @@ export function ProjectPageApp() {
   const boot = useAsync(() => api.bootstrap(location.mode), [location.mode]);
   const mode = location.mode;
 
-  const go = useCallback((next: Location) => navigate(next), [navigate]);
+  const previous = useRef<Location | undefined>(undefined);
+  const current = useRef<Location>(location);
+  useEffect(() => {
+    current.current = location;
+  }, [location]);
+  const go = useCallback(
+    (next: Location) => {
+      previous.current = current.current;
+      navigate(next);
+    },
+    [navigate],
+  );
 
   const navigator: EntityNavigator = useMemo(
     () => ({
@@ -116,6 +127,7 @@ export function ProjectPageApp() {
         <div style={{ marginTop: mode === 'demo' ? 16 : 0 }}>
           {route.name === 'dashboard' ? (
             <Dashboard
+              key={mode}
               boot={data}
               mode={mode}
               onModeChange={changeMode}
@@ -138,7 +150,10 @@ export function ProjectPageApp() {
               mode={mode}
               issueKey={route.issueKey}
               releaseId={route.releaseId}
-              onBack={() => window.history.length > 1 ? window.history.back() : go({ mode, route: { name: 'dashboard' } })}
+              onBack={() => {
+                const back = previous.current;
+                go(back && back.route.name !== 'issue' ? back : { mode, route: { name: 'dashboard' } });
+              }}
               onOpenRelease={(releaseId) => go({ mode, route: { name: 'release', releaseId } })}
             />
           ) : null}

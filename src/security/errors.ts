@@ -9,6 +9,8 @@ export type AppErrorCode =
   | 'CONSENT_REQUIRED'
   | 'UPSTREAM'
   | 'CONFLICT'
+  | 'UNAVAILABLE'
+  | 'TOO_LARGE'
   | 'INTERNAL';
 
 export class AppError extends Error {

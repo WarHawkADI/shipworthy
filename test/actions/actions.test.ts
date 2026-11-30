@@ -46,6 +46,7 @@ describe('agent actions', () => {
     const { actions } = setup();
     const result = await actions.check_runbook_freshness!({ release: 'v2.4.0', dataSource: 'demo', component: 'ledger-service' }, ctx);
     expect(result.ok).toBe(true);
+    expect(result.status).toBe('ISSUES_FOUND');
     expect(result.runbooks).toEqual([expect.objectContaining({ title: 'Ledger service runbook', status: 'stale', components: ['ledger-service'] })]);
     expect(result.componentsWithoutRunbook).toEqual([]);
   });
@@ -95,5 +96,13 @@ describe('agent actions', () => {
     expect(risk.ok).toBe(true);
     expect((risk.issue as { key: string }).key).toBe('PAY-201');
     expect(risk.riskContributionPoints).toBeGreaterThan(0);
+    expect(risk.analysedInAssessment).toBe(true);
+  });
+
+  it('get_issue_release_risk uses the viewed work item when the model sends a blank issueKey', async () => {
+    const { actions } = setup();
+    const risk = await actions.get_issue_release_risk!({ issueKey: ' ', dataSource: 'demo', context: { jira: { issueKey: 'PAY-201' } } }, ctx);
+    expect(risk.ok).toBe(true);
+    expect((risk.issue as { key: string }).key).toBe('PAY-201');
   });
 });

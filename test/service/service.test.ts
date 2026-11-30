@@ -3,7 +3,8 @@ import { AppError } from '../../src/security/errors';
 import { ValidationError } from '../../src/security/validation';
 import { StaticAccessControl } from '../../src/security/access';
 import type { ContextProvider } from '../../src/integrations/types';
-import { healthyContext } from '../fixtures/context';
+import type { ReleaseContext } from '../../src/models/evidence';
+import { blocker, coverageAll, healthyContext, issue } from '../fixtures/context';
 import { createHarness } from '../fixtures/harness';
 
 const ALL_V240_PATCHES = [
@@ -136,6 +137,73 @@ describe('Go/No-Go decisions', () => {
     const record = await allowed.recordDecision({ mode: 'live', projectKey: 'REL', releaseId: '10001', decision: 'GO', justification: 'Looks good to me.', channel: 'jira-ui' });
     expect(record.mode).toBe('live');
     expect(record.assessment.status).toBe('GO');
+  });
+});
+
+/** A live provider whose release scope can change between assessments. */
+function changingLiveRelease(initial: ReleaseContext) {
+  const state = { context: initial, collects: 0 };
+  const live = (): ContextProvider => ({
+    mode: 'live',
+    listReleases: async () => [state.context.release],
+    getRelease: async () => state.context.release,
+    collect: async () => {
+      state.collects += 1;
+      return state.context;
+    },
+    findIssueReleases: async (key) => ({
+      issue: state.context.issues.find((i) => i.key === key) ?? issue(key, { status: 'To Do', statusCategory: 'new' }),
+      releases: [state.context.release],
+      projectKey: 'REL',
+    }),
+  });
+  return { state, live };
+}
+
+describe('issue-level risk against a changing release scope', () => {
+  it('re-assesses when the work item joined the release after the cached assessment', async () => {
+    const h = createHarness();
+    const { state, live } = changingLiveRelease(healthyContext());
+    const svc = h.service({ live });
+    expect((await svc.assess('live', 'REL', '10001')).assessment.readiness.status).toBe('GO');
+
+    const base = healthyContext();
+    state.context = {
+      ...base,
+      issues: [...base.issues, issue('REL-4', { status: 'To Do', statusCategory: 'new' })],
+      dependencies: [...base.dependencies, blocker('OPS-1', 'REL-4')],
+    };
+    h.clock.advance(30 * 60_000);
+
+    const risk = await svc.issueRisk('live', 'REL-4', { assessIfMissing: true, maxAgeMinutes: 240 });
+    expect(state.collects).toBe(2);
+    expect(risk.view?.inAssessedScope).toBe(true);
+    expect(risk.view?.releaseStatus).toBe('NO_GO');
+    expect(risk.view?.contribution).toBeGreaterThan(0);
+    expect(risk.view?.blockedBy.map((d) => d.blockerKey)).toEqual(['OPS-1']);
+  });
+
+  it('says the risk is unknown, without re-collecting, when the work item is beyond the analysis limit', async () => {
+    const h = createHarness();
+    const { state, live } = changingLiveRelease(healthyContext({ coverage: coverageAll('complete', { issues: 'partial' }) }));
+    const svc = h.service({ live });
+    await svc.assess('live', 'REL', '10001');
+
+    const risk = await svc.issueRisk('live', 'REL-777', { assessIfMissing: true, maxAgeMinutes: 240 });
+    expect(state.collects).toBe(1);
+    expect(risk.view?.inAssessedScope).toBe(false);
+    expect(risk.view?.scopeNote).toContain('analysis limit');
+    expect(risk.view?.issue?.key).toBe('REL-777');
+  });
+
+  it('flags a cached assessment that predates the work item when assessment is not allowed', async () => {
+    const h = createHarness();
+    const { live } = changingLiveRelease(healthyContext());
+    const svc = h.service({ live });
+    await svc.assess('live', 'REL', '10001');
+    const risk = await svc.issueRisk('live', 'REL-5', { assessIfMissing: false });
+    expect(risk.view?.inAssessedScope).toBe(false);
+    expect(risk.view?.scopeNote).toContain('Re-assess');
   });
 });
 

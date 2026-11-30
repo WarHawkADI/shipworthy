@@ -49,6 +49,17 @@ Teamwork Graph has no curated query for these, so they use persisted Cypher quer
 
 Optional tuning variables: `TWG_MAX_ISSUES` (default 30 work items queried per release) and `MAX_RELEASE_ISSUES` (default 300).
 
+## Optional: seed a live sandbox project
+
+To try the live data path without real release data, `npm run seed:sandbox` creates a small sandbox in a Jira project you administer: two versions, two components, work items, two open "Blocks" links, and (with `SEED_CONFLUENCE_SPACE_KEY`) a labelled runbook page. It prints a dry-run plan unless you pass `--apply`. It never deletes data, but it creates new work items on every `--apply` run.
+
+```bash
+ATLASSIAN_SITE=acme.atlassian.net ATLASSIAN_EMAIL=you@acme.com ATLASSIAN_API_TOKEN=<token> \
+SEED_PROJECT_KEY=SBX SEED_CONFLUENCE_SPACE_KEY=OPS npm run seed:sandbox -- --apply
+```
+
+Then assess **v3.0.0 sandbox** with *Live data* selected. Its two open blockers trigger the No-Go gate. Pull requests, deployments and vulnerabilities come from connected tools through Teamwork Graph, so the script cannot seed them. The script has not been run against a live site yet.
+
 ## Data handling
 
 | Data | Where | Retention |

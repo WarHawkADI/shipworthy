@@ -26,7 +26,8 @@
     "forge:deploy": "npm run build && forge deploy",
     "forge:install": "forge install",
     "twg:queries": "node scripts/register-twg-queries.mjs --print",
-    "twg:register": "node scripts/register-twg-queries.mjs"
+    "twg:register": "node scripts/register-twg-queries.mjs",
+    "seed:sandbox": "node scripts/seed-sandbox.mjs"
   },
   "dependencies": {
     "@forge/api": "^8.5.1",

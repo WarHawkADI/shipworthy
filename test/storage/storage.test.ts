@@ -5,9 +5,34 @@ import { DecisionRepository } from '../../src/storage/decisions';
 import { DemoStateRepository } from '../../src/storage/demo-state';
 import { buildKey, keySegment, MemoryKeyValueStore, type KeyValueStore } from '../../src/storage/kv';
 import type { DecisionRecord } from '../../src/models/decision';
-import { healthyContext, issue, NOW } from '../fixtures/context';
+import { blocker, healthyContext, issue, NOW, pullRequest } from '../fixtures/context';
 
 const summary = () => summarizeAssessment(assessRelease(healthyContext(), { now: NOW }));
+
+/** Rejects writes above the Forge KVS value limit (240 KiB), like the real store. */
+class SizeCheckedStore extends MemoryKeyValueStore {
+  override async set<T>(key: string, value: T, options?: { ttlSeconds?: number }): Promise<void> {
+    if (new TextEncoder().encode(JSON.stringify(value)).length > 240 * 1024) throw new Error(`Value for ${key} exceeds 240 KiB`);
+    return super.set(key, value, options);
+  }
+}
+
+/** A 300-work-item release with many unfinished Highest-priority items, open blockers and open pull requests. */
+function hugeAssessment(highest: number, blockers: number, openPullRequests: number) {
+  const issues = Array.from({ length: 300 }, (_, i) =>
+    issue(`REL-${i + 1}`, { priority: i < highest ? 'Highest' : 'Medium', status: 'In Progress', statusCategory: 'indeterminate' }),
+  );
+  return assessRelease(
+    healthyContext({
+      issues,
+      dependencies: Array.from({ length: blockers }, (_, i) => blocker(`OPS-${i + 1}`, `REL-${(i % 300) + 1}`)),
+      pullRequests: Array.from({ length: openPullRequests }, (_, i) =>
+        pullRequest(`${i + 1}`, { status: 'OPEN', issueKeys: [`REL-${(i % 300) + 1}`], url: `https://github.com/acme/core/pull/${i + 1}` }),
+      ),
+    }),
+    { now: NOW },
+  );
+}
 
 function decision(overrides: Partial<Omit<DecisionRecord, 'id' | 'sequence'>> = {}): Omit<DecisionRecord, 'id' | 'sequence'> {
   return {
@@ -142,6 +167,63 @@ describe('storage size guard', () => {
   it('leaves normal assessments untouched', () => {
     const a = assessRelease(healthyContext(), { now: NOW });
     expect(fitForStorage(a)).toBe(a);
+  });
+
+  it('compacts finding details for releases with hundreds of findings, keeping every finding and contribution', () => {
+    const big = hugeAssessment(150, 40, 50);
+    expect(new TextEncoder().encode(JSON.stringify(big)).length).toBeGreaterThan(300_000);
+
+    const stored = fitForStorage(big);
+    expect(new TextEncoder().encode(JSON.stringify(stored)).length).toBeLessThanOrEqual(200_000);
+    expect(stored.score).toBe(big.score);
+    expect(stored.readiness).toEqual(big.readiness);
+    expect(stored.scopeIssueKeys).toEqual(big.scopeIssueKeys);
+    expect(stored.findings.map((f) => [f.fingerprint, f.contribution, f.relatedIssueKeys])).toEqual(
+      big.findings.map((f) => [f.fingerprint, f.contribution, f.relatedIssueKeys]),
+    );
+    expect(stored.findings[0]).toEqual(big.findings[0]);
+    expect(stored.warnings.at(-1)).toContain('the score, verdict, findings and their contributions are unchanged');
+  });
+
+  it('splits the findings of a very large release across several values and reads them back intact', async () => {
+    const store = new SizeCheckedStore();
+    const repo = new AssessmentRepository(store);
+    const scope = { mode: 'live' as const, viewerId: 'u1' };
+    const partKeys = async () => (await store.listByPrefix('rg1:assessment-part:', { limit: 100 })).items.length;
+
+    const big = hugeAssessment(300, 300, 300);
+    const stored = await repo.save(scope, big, summarizeAssessment(big));
+    expect(await partKeys()).toBeGreaterThan(1);
+    const back = await repo.getLatest(scope, 'REL', '10001');
+    expect(back).toEqual(stored);
+    expect(back?.findings.map((f) => [f.fingerprint, f.contribution, f.relatedIssueKeys])).toEqual(
+      big.findings.map((f) => [f.fingerprint, f.contribution, f.relatedIssueKeys]),
+    );
+
+    const next = assessRelease(healthyContext(), { now: new Date(NOW.getTime() + 60_000) });
+    await repo.save(scope, next, summarizeAssessment(next));
+    expect(await partKeys()).toBe(0);
+    expect((await repo.getLatest(scope, 'REL', '10001'))?.assessmentId).toBe(next.assessmentId);
+  });
+
+  it('treats an assessment with a missing part as not cached', async () => {
+    const store = new MemoryKeyValueStore();
+    const repo = new AssessmentRepository(store);
+    const scope = { mode: 'demo' as const };
+    const big = hugeAssessment(300, 300, 300);
+    await repo.save(scope, big, summarizeAssessment(big));
+    const [firstPart] = (await store.listByPrefix('rg1:assessment-part:', { limit: 1 })).items;
+    await store.delete(firstPart?.key ?? '');
+    expect(await repo.getLatest(scope, 'REL', '10001')).toBeUndefined();
+  });
+
+  it('fails with an actionable error when a release exceeds even split storage', async () => {
+    const repo = new AssessmentRepository(new MemoryKeyValueStore(), { valueBytes: 20_000, maxFindingParts: 2 });
+    const big = hugeAssessment(150, 40, 50);
+    await expect(repo.save({ mode: 'demo' }, big, summarizeAssessment(big))).rejects.toMatchObject({
+      code: 'TOO_LARGE',
+      hint: expect.stringContaining('Split the release'),
+    });
   });
 });
 

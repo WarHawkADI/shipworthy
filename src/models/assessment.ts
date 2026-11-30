@@ -142,6 +142,10 @@ export interface ReleaseAssessment {
   recommendations: Recommendation[];
   stats: AssessmentStats;
   entities: AssessmentEntities;
+  /** Every work item key in the assessed scope, sorted. Never trimmed for storage. */
+  scopeIssueKeys: string[];
+  /** Every component name the rules evaluated, sorted. Never trimmed for storage. */
+  scopeComponentNames: string[];
   warnings: string[];
   /** Deterministic digest of the normalised evidence used for this assessment. */
   inputDigest: string;

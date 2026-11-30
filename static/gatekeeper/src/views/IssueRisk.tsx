@@ -5,7 +5,7 @@ import { points, relativeTime } from '../lib/format';
 import { useAsync } from '../hooks/useAsync';
 import { ExternalLink, IssueLink } from '../components/Entities';
 import { FindingCard } from '../components/FindingCard';
-import { ArrowLeftIcon, CheckCircleIcon, GaugeIcon, RefreshIcon } from '../components/Icons';
+import { AlertIcon, ArrowLeftIcon, CheckCircleIcon, GaugeIcon, RefreshIcon } from '../components/Icons';
 import { EmptyState, ErrorState, LoadingBlock, Spinner } from '../components/States';
 import { Lozenge, ScoreGauge, VerdictBadge } from '../components/Visuals';
 
@@ -106,12 +106,14 @@ export function IssueRisk({ mode, issueKey, releaseId: initialRelease, embedded 
                 </div>
                 <div>
                   <span className="rg-strong" style={{ fontSize: 18 }}>
-                    {view.contribution > 0 ? `+${points(view.contribution)} pts` : 'No scored risk'}
+                    {!view.inAssessedScope ? 'Not analysed' : view.contribution > 0 ? `+${points(view.contribution)} pts` : 'No scored risk'}
                   </span>{' '}
                   <span className="rg-muted">
-                    {view.contribution > 0
-                      ? `· ${view.shareOfReleaseRisk}% of release risk · rank ${view.rank} of ${view.rankedIssueCount} work items`
-                      : 'from this work item'}
+                    {!view.inAssessedScope
+                      ? '· not part of the assessed evidence'
+                      : view.contribution > 0
+                        ? `· ${view.shareOfReleaseRisk}% of release risk · rank ${view.rank} of ${view.rankedIssueCount} work items`
+                        : 'from this work item'}
                   </span>
                 </div>
                 <span className="rg-subtlest">
@@ -132,11 +134,24 @@ export function IssueRisk({ mode, issueKey, releaseId: initialRelease, embedded 
             </div>
           </section>
 
+          {!view.inAssessedScope ? (
+            <div className="rg-banner rg-banner--warning" role="status">
+              <span className="rg-banner__icon">
+                <AlertIcon size={18} />
+              </span>
+              <span className="rg-grow">{view.scopeNote}</span>
+            </div>
+          ) : null}
+
           <Section title="Risks involving this work item" count={view.findings.length}>
             {view.findings.length === 0 ? (
-              <div className="rg-row rg-muted">
-                <CheckCircleIcon size={14} /> No findings are attributed to this work item.
-              </div>
+              view.inAssessedScope ? (
+                <div className="rg-row rg-muted">
+                  <CheckCircleIcon size={14} /> No findings are attributed to this work item.
+                </div>
+              ) : (
+                <span className="rg-muted rg-small">Not analysed in the latest assessment.</span>
+              )
             ) : (
               view.findings.map((f) => <FindingCard key={f.fingerprint} finding={f} displayPoints={f.attributedPoints} defaultOpen={false} />)
             )}

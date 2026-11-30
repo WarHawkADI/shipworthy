@@ -48,7 +48,7 @@ Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · Decisions: [docs/TECHNI
 
 ```bash
 npm install
-npm run verify          # typecheck, lint, 160 tests, security scan, UI build, manifest validation, Forge bundle check
+npm run verify          # typecheck, lint, 173 tests, security scan, UI build, manifest validation, Forge bundle check
 ```
 
 ### Deploy
@@ -70,6 +70,7 @@ For judges: `forge deploy -e production`, then create a **Sharing** installation
 
 * Policy settings (thresholds, runbook label, decision permission): **Release Gatekeeper → How scoring works → Policy settings** (Jira admins).
 * Optional Teamwork Graph persisted queries for vulnerabilities and builds: `npm run twg:queries`, then `forge variables set TWG_QUERY_KEY_VULNERABILITIES <key>` and `TWG_QUERY_KEY_BUILDS`.
+* Optional live sandbox data: `npm run seed:sandbox` (dry run; add `-- --apply` to create data in a Jira project you administer). Not yet run against a live site. See the admin guide.
 * Full guide: [docs/ADMIN_GUIDE.md](docs/ADMIN_GUIDE.md).
 
 ## Development
@@ -102,11 +103,11 @@ test/               backend tests; UI tests live next to the UI source
 
 ## Testing
 
-160 automated tests:
+173 automated tests:
 
 * **Scoring scenarios**: critical vulnerability, blocking issues, multiple risks with caps and clamping, missing evidence, healthy release, remediation with delta, determinism under input reordering, cross-source de-duplication, time-based confidence decay.
 * **Unit tests**: confidence, coverage, recommendations (counterfactual impact with caps), normalisation, hashing.
-* **Integration tests**: Jira, Teamwork Graph and Confluence adapters (pagination, errors in HTTP 200, partial data, 429 back-off, 403/404/500, unsafe URLs, CQL injection), storage (append-only audit, concurrent writers, per-user isolation, TTL), service, resolvers and actions (including one score across UI, Rovo and MCP).
+* **Integration tests**: Jira, Teamwork Graph and Confluence adapters (pagination, errors in HTTP 200, partial data, 429 back-off, 403/404/500, unsafe URLs, CQL injection), storage (append-only audit, concurrent writers, per-user isolation, TTL, very large assessments split across values), service (including work items added after the cached assessment), resolvers and actions (including one score across UI, Rovo and MCP).
 * **Security tests**: input validation, LLM-input handling, identity taken only from the platform context, no internal error leakage.
 * **UI tests** (jsdom against the real engine): loading, error, empty, assessment, remediation, decision history and override acknowledgement, score breakdown, issue panel.
 

@@ -1,9 +1,10 @@
 import type { ReleaseAssessment } from '../models/assessment';
 import type { DocumentEvidence } from '../models/evidence';
+import type { AffectedEntity } from '../models/finding';
 import { attributeIssueRisk } from './issue-risk';
 import { toAgentPayload, type AgentAssessmentPayload } from './report';
 import { daysBetween, parseDate } from '../utils/time';
-import { round1 } from '../utils/text';
+import { listOf, plural, round1 } from '../utils/text';
 import type { DecisionRecord } from '../models/decision';
 
 export interface BlastRadiusPayload extends AgentAssessmentPayload {
@@ -94,6 +95,13 @@ export function toBlastRadiusPayload(assessment: ReleaseAssessment, decisions?: 
   };
 }
 
+/**
+ * PASS: every runbook check in scope passed. ISSUES_FOUND: missing or stale runbooks.
+ * UNVERIFIED: documentation could not be read. COMPONENT_NOT_IN_RELEASE: the requested
+ * component is not part of the release, so nothing was checked for it.
+ */
+export type RunbookCheckStatus = 'PASS' | 'ISSUES_FOUND' | 'UNVERIFIED' | 'COMPONENT_NOT_IN_RELEASE';
+
 export interface RunbookFreshnessPayload {
   source: 'Release Gatekeeper deterministic engine';
   dataSource: string;
@@ -101,8 +109,12 @@ export interface RunbookFreshnessPayload {
   assessedAt: string;
   policy: { staleAfterDays: number };
   evidence: { state: string; sources: string[]; note?: string };
+  status: RunbookCheckStatus;
+  componentsInScope: string[];
   runbooks: Array<{ title: string; url?: string; lastUpdated?: string; ageDays?: number; status: 'fresh' | 'stale' | 'undated'; components: string[] }>;
   componentsWithoutRunbook: string[];
+  /** True when the release has no components to match and no runbook was found for it. */
+  releaseRunbookMissing: boolean;
   findings: Array<{ title: string; severity: string; points: number; nextStep: string }>;
   verdict: string;
   guidance: string;
@@ -110,25 +122,25 @@ export interface RunbookFreshnessPayload {
 
 export function toRunbookPayload(assessment: ReleaseAssessment, staleAfterDays: number, componentFilter?: string): RunbookFreshnessPayload {
   const now = parseDate(assessment.assessedAt) ?? new Date();
-  const filter = componentFilter?.trim().toLowerCase();
+  const requested = componentFilter?.trim() || undefined;
+  const filter = requested?.toLowerCase();
+  const inScope = assessment.scopeComponentNames;
+  const component = filter ? inScope.find((n) => n.toLowerCase() === filter) : undefined;
+  const coversFilter = (entities: AffectedEntity[]): boolean => entities.some((x) => x.type === 'component' && x.key.toLowerCase() === filter);
+
   const docs: DocumentEvidence[] = assessment.entities.documents.filter(
     (d) => d.kind === 'runbook' && (!filter || d.componentNames.some((c) => c.toLowerCase() === filter)),
   );
   const coverage = assessment.coverage.categories.find((c) => c.category === 'documentation');
-  const docIds = new Set(docs.map((d) => d.id));
-  const runbookFindings = assessment.findings.filter((f) => {
-    if (f.kind === 'missing_runbook') {
-      return !filter || f.entities.some((x) => x.type === 'component' && x.key.toLowerCase() === filter);
-    }
-    if (f.kind === 'stale_runbook') {
-      return !filter || f.entities.some((x) => x.type === 'document' && docIds.has(x.key));
-    }
-    return false;
-  });
+  // Findings are never trimmed for storage, so the verdict is based on them rather than on the document list.
+  const runbookFindings = assessment.findings.filter(
+    (f) => (f.kind === 'missing_runbook' || f.kind === 'stale_runbook') && (!filter || coversFilter(f.entities)),
+  );
   const missing = runbookFindings
-    .filter((f) => f.kind === 'missing_runbook' && f.entities[0]?.type === 'component')
-    .map((f) => f.entities[0]?.key ?? '')
-    .filter(Boolean);
+    .filter((f) => f.kind === 'missing_runbook')
+    .flatMap((f) => f.entities.filter((x) => x.type === 'component').map((x) => x.key));
+  const releaseRunbookMissing = runbookFindings.some((f) => f.kind === 'missing_runbook' && !f.entities.some((x) => x.type === 'component'));
+  const staleCount = runbookFindings.filter((f) => f.kind === 'stale_runbook').length;
 
   const runbooks = docs.map((d) => {
     const updated = parseDate(d.lastUpdated);
@@ -138,12 +150,32 @@ export function toRunbookPayload(assessment: ReleaseAssessment, staleAfterDays: 
   });
 
   const checked = coverage?.state === 'complete' || coverage?.state === 'empty';
-  const staleCount = runbookFindings.filter((f) => f.kind === 'stale_runbook').length;
-  const verdict = !checked
-    ? `Runbooks could not be verified (${coverage?.state ?? 'unavailable'}). ${coverage?.message ?? ''}`.trim()
-    : missing.length === 0 && staleCount === 0
-      ? 'All components in scope have a runbook updated within policy.'
-      : `${missing.length} component(s) without a runbook and ${staleCount} stale runbook(s).`;
+  let status: RunbookCheckStatus;
+  let verdict: string;
+  if (requested && !component) {
+    status = 'COMPONENT_NOT_IN_RELEASE';
+    verdict = `${requested} is not a component of ${assessment.release.name}, so its runbook was not checked. ${
+      inScope.length ? `Components in scope: ${inScope.join(', ')}.` : 'The work items in this release have no components.'
+    }`;
+  } else if (!checked) {
+    status = 'UNVERIFIED';
+    verdict = `Runbooks could not be verified (${coverage?.state ?? 'unavailable'}). ${coverage?.message ?? ''}`.trim();
+  } else if (runbookFindings.length === 0) {
+    status = 'PASS';
+    verdict = component
+      ? `${component} has a runbook updated within policy.`
+      : inScope.length
+        ? 'All components in scope have a runbook updated within policy.'
+        : 'A runbook updated within policy was found for this release.';
+  } else {
+    status = 'ISSUES_FOUND';
+    const problems = [
+      ...(missing.length ? [`${plural(missing.length, 'component')} without a runbook`] : []),
+      ...(releaseRunbookMissing ? ['no release runbook (the work items have no components)'] : []),
+      ...(staleCount ? [plural(staleCount, 'stale runbook')] : []),
+    ];
+    verdict = `Runbook problems: ${listOf(problems)}.`;
+  }
 
   return {
     source: 'Release Gatekeeper deterministic engine',
@@ -152,10 +184,14 @@ export function toRunbookPayload(assessment: ReleaseAssessment, staleAfterDays: 
     assessedAt: assessment.assessedAt,
     policy: { staleAfterDays },
     evidence: { state: coverage?.state ?? 'unavailable', sources: coverage?.sources ?? [], note: coverage?.message },
+    status,
+    componentsInScope: inScope,
     runbooks,
     componentsWithoutRunbook: missing,
+    releaseRunbookMissing,
     findings: runbookFindings.map((f) => ({ title: f.title, severity: f.severity, points: round1(f.contribution), nextStep: f.nextStep })),
     verdict,
-    guidance: 'Relay these results as given. An unverified documentation source means runbook freshness is unknown, not fine.',
+    guidance:
+      'Relay these results as given. Only status PASS means the runbooks are fine. UNVERIFIED means runbook freshness is unknown, and COMPONENT_NOT_IN_RELEASE means nothing was checked for that component.',
   };
 }

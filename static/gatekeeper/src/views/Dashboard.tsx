@@ -8,7 +8,7 @@ import { ChevronRightIcon, GaugeIcon, RefreshIcon, SearchIcon, ShieldIcon, Spark
 import { EmptyState, ErrorState, LoadingBlock, Spinner } from '../components/States';
 import { Meter, RiskLevelLozenge, ScoreGauge, VerdictBadge } from '../components/Visuals';
 
-type StatusFilter = 'ALL' | ReadinessStatus | 'NOT_ASSESSED';
+type StatusFilter = 'ALL' | ReadinessStatus | 'READY' | 'NOT_ASSESSED';
 
 export interface DashboardProps {
   boot: BootstrapResponse;
@@ -46,6 +46,7 @@ export function Dashboard({ boot, mode, onModeChange, onOpenRelease, onOpenHowIt
       if (q && !`${item.release.name} ${item.release.description ?? ''}`.toLowerCase().includes(q)) return false;
       if (status === 'ALL') return true;
       if (status === 'NOT_ASSESSED') return !item.latest;
+      if (status === 'READY') return item.latest?.status === 'GO' || item.latest?.status === 'GO_WITH_CONDITIONS';
       return item.latest?.status === status;
     });
   }, [items, query, status]);
@@ -134,7 +135,7 @@ export function Dashboard({ boot, mode, onModeChange, onOpenRelease, onOpenHowIt
               pressed={status === 'NEEDS_INVESTIGATION'}
               onClick={() => toggleStatus('NEEDS_INVESTIGATION')}
             />
-            <StatCard label="Ready (Go)" value={stats.ready} tone={stats.ready ? 'success' : undefined} pressed={status === 'GO'} onClick={() => toggleStatus('GO')} />
+            <StatCard label="Ready (Go)" value={stats.ready} tone={stats.ready ? 'success' : undefined} pressed={status === 'READY'} onClick={() => toggleStatus('READY')} />
             <StatCard label="Open blockers" value={stats.blockers} tone={stats.blockers ? 'danger' : undefined} />
             <StatCard label="Not assessed" value={stats.notAssessed} pressed={status === 'NOT_ASSESSED'} onClick={() => toggleStatus('NOT_ASSESSED')} />
           </section>
@@ -159,6 +160,7 @@ export function Dashboard({ boot, mode, onModeChange, onOpenRelease, onOpenHowIt
                     <option value="ALL">All verdicts</option>
                     <option value="NO_GO">{STATUS_LABEL.NO_GO}</option>
                     <option value="NEEDS_INVESTIGATION">{STATUS_LABEL.NEEDS_INVESTIGATION}</option>
+                    <option value="READY">Ready (Go or Go with conditions)</option>
                     <option value="GO_WITH_CONDITIONS">{STATUS_LABEL.GO_WITH_CONDITIONS}</option>
                     <option value="GO">{STATUS_LABEL.GO}</option>
                     <option value="NOT_ASSESSED">Not assessed</option>

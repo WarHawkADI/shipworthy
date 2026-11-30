@@ -7,7 +7,7 @@
 | 3. Core engine | Models, policy, normalisation, findings, scoring, confidence, readiness, recommendations, deltas, issue attribution | ✅ Done, unit tested |
 | 4. Product UI | Dashboard, release detail (findings, remediation, evidence, breakdown, decisions), issue panel, how-it-works, settings | ✅ Done, UI tested, browser-verified in preview |
 | 5. AI integrations | 6 shared actions, Rovo agent, Rovo skill, `rovo:mcp` | ✅ Implemented and validated; live test pending Rovo site |
-| 6. Seed & test | Demo workspace with v2.4.0 (No-Go) and v2.5.0 (Go), 8 reversible remediation steps; 160 tests | ✅ Done |
+| 6. Seed & test | Demo workspace with v2.4.0 (No-Go) and v2.5.0 (Go), 8 reversible remediation steps; 173 tests | ✅ Done |
 | 7. Polish & submission | Docs, demo script, Devpost copy | ✅ Drafted; video and installation link pending deploy |
 
 ## Remaining steps (owner action required)

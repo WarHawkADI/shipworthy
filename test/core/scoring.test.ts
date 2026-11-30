@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { toRunbookPayload } from '../../src/core/agent-views';
 import { assessRelease, refreshAssessment } from '../../src/core/assessment';
 import { computeDelta } from '../../src/core/delta';
 import type { DraftFinding } from '../../src/core/findings';
@@ -272,6 +273,29 @@ describe('documentation rules', () => {
     const a = assess(healthyContext({ documents: [], coverage: coverageAll('complete', { documentation: 'not_configured' }) }));
     expect(a.findings.some((f) => f.kind === 'missing_runbook')).toBe(false);
     expect(a.findings.some((f) => f.fingerprint === 'evidence_unavailable:documentation')).toBe(true);
+  });
+});
+
+describe('runbook freshness report (check_runbook_freshness)', () => {
+  it('does not pass a release without components when no release runbook exists', () => {
+    const a = assess(healthyContext({ issues: [issue('REL-1', { components: [] })], components: [], documents: [] }));
+    const report = toRunbookPayload(a, 90);
+    expect(report.status).toBe('ISSUES_FOUND');
+    expect(report.releaseRunbookMissing).toBe(true);
+    expect(report.verdict).toContain('no release runbook');
+  });
+
+  it('reports an unknown component instead of passing it', () => {
+    const report = toRunbookPayload(assess(), 90, 'core-apii');
+    expect(report.status).toBe('COMPONENT_NOT_IN_RELEASE');
+    expect(report.verdict).toContain('Components in scope: core-api');
+  });
+
+  it('finds a stale runbook for a component even when stored document lists were trimmed', () => {
+    const a = assess(healthyContext({ documents: [runbook('rb-core', ['core-api'], 200)] }));
+    const report = toRunbookPayload({ ...a, entities: { ...a.entities, documents: [] } }, 90, 'core-api');
+    expect(report.status).toBe('ISSUES_FOUND');
+    expect(report.findings.map((f) => f.title)).toEqual(['Runbook “Runbook rb-core” is stale']);
   });
 });
 

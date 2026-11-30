@@ -57,10 +57,22 @@ export function FindingCard({ finding, displayPoints, defaultOpen, onSimulateFix
       </button>
       {open ? (
         <div className="rg-finding__body" id={bodyId}>
-          <span className="rg-finding__label">What we found</span>
-          <span>{finding.discovered}</span>
-          <span className="rg-finding__label">Why it matters</span>
-          <span>{finding.whyItMatters}</span>
+          {finding.discovered ? (
+            <>
+              <span className="rg-finding__label">What we found</span>
+              <span>{finding.discovered}</span>
+            </>
+          ) : (
+            <span className="rg-subtlest" style={{ gridColumn: '1 / -1' }}>
+              Details of this lower-ranked finding were not stored because the release is very large. Its points still count toward the score.
+            </span>
+          )}
+          {finding.whyItMatters ? (
+            <>
+              <span className="rg-finding__label">Why it matters</span>
+              <span>{finding.whyItMatters}</span>
+            </>
+          ) : null}
           {finding.entities.length > 0 ? (
             <>
               <span className="rg-finding__label">Affected</span>
@@ -72,8 +84,12 @@ export function FindingCard({ finding, displayPoints, defaultOpen, onSimulateFix
               </span>
             </>
           ) : null}
-          <span className="rg-finding__label">Next step</span>
-          <span className="rg-strong">{finding.nextStep}</span>
+          {finding.nextStep ? (
+            <>
+              <span className="rg-finding__label">Next step</span>
+              <span className="rg-strong">{finding.nextStep}</span>
+            </>
+          ) : null}
           <div className="rg-finding__footer">
             <span className="rg-subtlest">
               Source: {sourceSummary(finding)} · {points(finding.points)} raw pts

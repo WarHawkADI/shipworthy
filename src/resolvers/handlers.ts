@@ -86,7 +86,8 @@ export function createResolverHandlers(factory: ServiceFactory): Record<string, 
         return service.issueRisk(mode, issueKey, {
           releaseId: p.releaseId !== undefined ? parseReleaseId(p.releaseId, mode) : undefined,
           assessIfMissing: parseBoolean(p.assessIfMissing, true),
-          maxAgeMinutes: parseBoolean(p.refresh, false) ? 0 : ISSUE_RISK_MAX_AGE_MINUTES,
+          maxAgeMinutes: ISSUE_RISK_MAX_AGE_MINUTES,
+          force: parseBoolean(p.refresh, false),
         });
       }, 'getIssueRisk'),
 

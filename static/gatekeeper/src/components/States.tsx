@@ -51,6 +51,8 @@ export function describeError(error: unknown): { title: string; message: string;
       NOT_FOUND: 'Not found',
       CONSENT_REQUIRED: 'Permission needed',
       VALIDATION: 'Invalid request',
+      UNAVAILABLE: 'Not available here',
+      TOO_LARGE: 'Release too large',
       UPSTREAM: 'A connected service failed',
       NETWORK: 'Connection problem',
     };

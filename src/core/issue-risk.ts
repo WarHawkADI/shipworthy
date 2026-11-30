@@ -44,6 +44,32 @@ export interface IssueRiskView {
   deployments: DeploymentEvidence[];
   builds: BuildEvidence[];
   vulnerabilities: VulnerabilityEvidence[];
+  /** False when the work item was not part of the evidence behind this assessment, so its own risk is unknown. */
+  inAssessedScope: boolean;
+  /** Why the work item is outside the assessed scope. Set only when `inAssessedScope` is false. */
+  scopeNote?: string;
+}
+
+/** True when the work item was part of the evidence behind the assessment. */
+export function wasIssueAssessed(assessment: ReleaseAssessment, issueKey: string): boolean {
+  return assessment.scopeIssueKeys.includes(issueKey.trim().toUpperCase());
+}
+
+/** True when the release had more work items than the data source analysed. */
+export function isIssueScopeCapped(assessment: ReleaseAssessment): boolean {
+  return assessment.coverage.categories.find((c) => c.category === 'issues')?.state === 'partial';
+}
+
+function scopeNoteFor(assessment: ReleaseAssessment, issueKey: string): string {
+  const release = assessment.release.name;
+  const issues = assessment.coverage.categories.find((c) => c.category === 'issues');
+  if (issues?.state === 'partial') {
+    return `${issueKey} was not among the ${assessment.scopeIssueKeys.length} work items analysed for ${release} (the release has more work items than the analysis limit), so its own risk is unknown.`;
+  }
+  if (issues?.state === 'error' || issues?.state === 'not_configured' || issues?.state === 'unavailable') {
+    return `The work items of ${release} could not be read during the last assessment, so the risk of ${issueKey} is unknown.`;
+  }
+  return `${issueKey} was not part of ${release} when it was last assessed. Re-assess the release to include it.`;
 }
 
 /**
@@ -60,8 +86,14 @@ export function attributeIssueRisk(assessment: ReleaseAssessment): Map<string, n
   return totals;
 }
 
-export function buildIssueRiskView(assessment: ReleaseAssessment, rawIssueKey: string): IssueRiskView {
+/**
+ * Explain how one work item contributes to its release's risk. `fallbackIssue`
+ * (the work item as read for this request) is shown when the stored evidence
+ * lists were trimmed or the work item is outside the assessed scope.
+ */
+export function buildIssueRiskView(assessment: ReleaseAssessment, rawIssueKey: string, fallbackIssue?: IssueEvidence): IssueRiskView {
   const issueKey = rawIssueKey.trim().toUpperCase();
+  const inAssessedScope = wasIssueAssessed(assessment, issueKey);
   const totals = attributeIssueRisk(assessment);
   const ranked = [...totals.entries()].filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
   const rankIndex = ranked.findIndex(([k]) => k === issueKey);
@@ -72,7 +104,7 @@ export function buildIssueRiskView(assessment: ReleaseAssessment, rawIssueKey: s
     .sort((a, b) => b.attributedPoints - a.attributedPoints);
 
   const e = assessment.entities;
-  const issue = e.issues.find((i) => i.key === issueKey);
+  const issue = e.issues.find((i) => i.key === issueKey) ?? (fallbackIssue?.key.toUpperCase() === issueKey ? fallbackIssue : undefined);
   const componentNames = new Set((issue?.components ?? []).map((c) => c.toLowerCase()));
 
   return {
@@ -102,5 +134,7 @@ export function buildIssueRiskView(assessment: ReleaseAssessment, rawIssueKey: s
     vulnerabilities: e.vulnerabilities.filter(
       (v) => v.issueKeys.includes(issueKey) || v.componentNames.some((c) => componentNames.has(c.toLowerCase())),
     ),
+    inAssessedScope,
+    scopeNote: inAssessedScope ? undefined : scopeNoteFor(assessment, issueKey),
   };
 }
