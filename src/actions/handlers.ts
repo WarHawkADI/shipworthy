@@ -1,5 +1,6 @@
 import { toBlastRadiusPayload, toRunbookPayload } from '../core/agent-views';
 import { STATUS_LABEL } from '../core/delta';
+import { toReadinessBrief } from '../core/brief';
 import { toAgentPayload } from '../core/report';
 import { toApiError } from '../security/result';
 import {
@@ -131,9 +132,11 @@ export function createActionHandlers(factory: ServiceFactory): Record<string, Ac
       const projectKey = projectFrom(p, mode);
       const release = await service.resolveReleaseRef(mode, projectKey, parseReleaseRef(p.release));
       const result = await service.assess(mode, projectKey, release.id, { maxAgeMinutes: REPORT_MAX_AGE_MINUTES });
+      const policy = await service.policy();
       return {
         ok: true,
-        ...toAgentPayload(result.assessment, await service.policy(), { decisions: result.decisions, maxFindings: 15 }),
+        ...toAgentPayload(result.assessment, policy, { decisions: result.decisions, maxFindings: 15 }),
+        shareableBrief: toReadinessBrief(result.assessment, policy, { decision: result.decisions[0] }),
         evidenceReused: result.fromCache,
         trend: result.history.slice(-6).map((h) => ({ assessedAt: h.assessedAt, riskScore: h.score, verdict: STATUS_LABEL[h.status] })),
         decisionHistory: result.decisions.slice(0, 5).map((d) => ({

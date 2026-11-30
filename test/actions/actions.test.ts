@@ -59,6 +59,10 @@ describe('agent actions', () => {
     expect(plan[0]?.fixes).toEqual(['open_vulnerability:cve-2026-31337']);
     expect(plan.slice(0, 3).map((s) => s.projectedAfter?.riskScore)).toEqual([63, 45, 23]);
     expect(plan[2]?.projectedAfter?.verdict).toBe('Go with conditions');
+    expect(report.shareableBrief).toEqual(expect.stringContaining('**Release readiness: v2.4.0 (PAY) is No-Go**'));
+    expect(report.shareableBrief).toEqual(
+      expect.stringContaining('**Path to Go:** Steps 1–3 reach Go with conditions (projected risk 23); steps 1–5 reach Go (projected risk 5).'),
+    );
   });
 
   it('simulate_release_fixes projects a what-if with the shared engine and lists unknown references', async () => {

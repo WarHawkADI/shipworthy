@@ -29,7 +29,7 @@ Taken from the built-in demo workspace in the local preview, which runs the same
 | **Issue panel** | A work item's contribution to its release's risk (points, share, rank), its findings, blocking relationships, components and linked PRs, deployments, builds and vulnerabilities |
 | **Deterministic scoring** | Explicit weights, severity multipliers, per-category caps, gates, cross-source de-duplication, confidence, evidence coverage and freshness. Missing data is never treated as safe |
 | **Go/No-Go audit** | Record Go or No-Go with a justification. Entries are append-only, keep the actor, time, channel (Jira or agent) and assessment snapshot, and flag overrides of the recommendation |
-| **Rovo** | *Release Gatekeeper* agent plus the `release-readiness-audit` skill, backed by seven deterministic actions, including a what-if simulator |
+| **Rovo** | *Release Gatekeeper* agent plus the `release-readiness-audit` skill, backed by seven deterministic actions, including a what-if simulator. Asked for something to share, the agent returns the same brief as **Copy brief** |
 | **MCP** | `rovo:mcp` server exposing `analyze_release_blast_radius`, `get_release_readiness_report`, `simulate_release_fixes`, `check_runbook_freshness`, `record_release_decision`, `list_releases`, `get_issue_release_risk` |
 | **Built for production** | Per-request time budget keeps every request inside Forge limits; slow or rate-limited sources degrade to partial evidence instead of failing. Versioned storage splits very large assessments across values. WCAG checks with axe-core, and CI on every push |
 | **Demo workspace** | A synthetic, clearly labelled Payments Platform project: v2.4.0 is **No-Go**, v2.5.0 is **Go**. Includes one-click simulated remediation and reset |
