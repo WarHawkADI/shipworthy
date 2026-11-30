@@ -11,6 +11,7 @@ export default tseslint.config(
       '.forge/**',
       'coverage/**',
       'static/gatekeeper/build/**',
+      '.preview-build/**',
     ],
   },
   js.configs.recommended,

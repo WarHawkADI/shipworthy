@@ -11,11 +11,11 @@ import type { ReleaseSummary } from '../../models/release';
 import { ISSUE_KEY_PATTERN } from '../../security/validation';
 import { isConsentError } from '../../utils/safety';
 import { sortStrings, uniq } from '../../utils/text';
-import { ConfluenceClient, toRunbookEvidence } from '../confluence/confluence-client';
+import { toRunbookEvidence, type ConfluenceClient } from '../confluence/confluence-client';
 import { IntegrationError } from '../http';
-import { TeamworkGraphCollector, type DevSignals } from '../teamwork-graph/twg-collector';
+import type { DevSignals, TeamworkGraphCollector } from '../teamwork-graph/twg-collector';
 import type { ContextProvider, IssueReleaseLookup, ListReleasesOptions } from '../types';
-import { JiraClient, type JiraComponent, type JiraIssue } from './jira-client';
+import type { JiraClient, JiraComponent, JiraIssue } from './jira-client';
 import { extractDependencies, toIssueEvidence, toReleaseSummary } from './mappers';
 
 export interface LiveProviderOptions {

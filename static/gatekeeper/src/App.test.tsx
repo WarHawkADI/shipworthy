@@ -1,0 +1,114 @@
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { resetPreviewState } from './preview/bridge-mock';
+import { App } from './App';
+import { IssueRisk } from './views/IssueRisk';
+
+vi.mock('@forge/bridge', () => import('./preview/bridge-mock'));
+
+beforeEach(() => {
+  resetPreviewState();
+  window.localStorage.clear();
+  window.location.hash = '';
+});
+
+afterEach(() => cleanup());
+
+async function openDemoDashboard() {
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(await screen.findByRole('button', { name: 'Demo workspace' }));
+  await screen.findByText('v2.4.0');
+  return user;
+}
+
+describe('Release Gatekeeper UI', () => {
+  it('shows a clear error state when live data is unavailable and offers the demo workspace', async () => {
+    render(<App />);
+    expect(await screen.findByText('Live data is not available in this environment.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Demo workspace' })).toBeInTheDocument();
+  });
+
+  it('shows a loading state before data arrives', () => {
+    render(<App />);
+    expect(screen.getByRole('status', { name: /Starting Release Gatekeeper|Loading/ })).toBeInTheDocument();
+  });
+
+  it('assesses the demo releases from the dashboard', async () => {
+    const user = await openDemoDashboard();
+    expect(screen.getByText(/Demo workspace/, { selector: 'strong' })).toBeInTheDocument();
+    const [assessAll] = screen.getAllByRole('button', { name: /Assess 2 releases/ });
+    await user.click(assessAll!);
+    const table = await screen.findByRole('table');
+    await waitFor(() => expect(within(table).getByText('No-Go')).toBeInTheDocument());
+    expect(within(table).getByText('Go')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^No-Go\s*1$/ })).toBeInTheDocument();
+  });
+
+  it('shows an empty state when filters match nothing', async () => {
+    const user = await openDemoDashboard();
+    await user.type(screen.getByPlaceholderText('Search releases'), 'zzz');
+    expect(await screen.findByText('No releases match your filters')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(await screen.findByText('v2.4.0')).toBeInTheDocument();
+  });
+
+  it('explains a risky release and demonstrates remediation with a score delta', async () => {
+    const user = await openDemoDashboard();
+    await user.click(screen.getByRole('button', { name: 'Investigate v2.4.0' }));
+    expect(await screen.findByRole('heading', { name: 'No-Go: 3 release-blocking risks must be resolved first' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Risk score 91 out of 100, Critical' })).toBeInTheDocument();
+    const blockers = screen.getByRole('region', { name: 'Confirmed blockers' });
+    expect(within(blockers).getAllByText('What we found')).toHaveLength(3);
+    expect(within(blockers).getAllByText('Why it matters')).toHaveLength(3);
+    expect(within(blockers).getAllByText('Next step')).toHaveLength(3);
+
+    await user.click(screen.getByRole('button', { name: 'Simulate: resolve PAY-231' }));
+    expect(await screen.findByText(/risk 91 → 75/)).toBeInTheDocument();
+    expect(screen.getByText(/Resolved: PAY-231 is blocking 1 issue in this release/)).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Risk score 75 out of 100, High' })).toBeInTheDocument();
+  });
+
+  it('records decisions in the audit trail and requires acknowledging an override', async () => {
+    const user = await openDemoDashboard();
+    await user.click(screen.getByRole('button', { name: 'Investigate v2.4.0' }));
+    await screen.findByRole('heading', { name: /No-Go:/ });
+    await user.click(screen.getByRole('tab', { name: /Decisions/ }));
+
+    await user.click(screen.getByRole('radio', { name: /Go Approve deployment/ }));
+    await user.type(screen.getByRole('textbox', { name: /Justification/ }), 'Emergency hotfix approved by the CTO.');
+    const record = screen.getByRole('button', { name: 'Record Go' });
+    expect(record).toBeDisabled();
+    expect(screen.getByText(/overrides the engine recommendation/)).toBeInTheDocument();
+    await user.click(screen.getByRole('checkbox', { name: /flagged in the audit trail/ }));
+    expect(record).toBeEnabled();
+    await user.click(record);
+
+    const trail = await screen.findByRole('region', { name: 'Decision history' });
+    await waitFor(() => expect(within(trail).getByText('Override')).toBeInTheDocument());
+    expect(within(trail).getByText('Emergency hotfix approved by the CTO.')).toBeInTheDocument();
+    expect(within(trail).getByText(/Alex Release-Manager/)).toBeInTheDocument();
+    expect(screen.getByText(/Recorded/)).toBeInTheDocument();
+  });
+
+  it('shows the score breakdown with weights, caps and reproducibility details', async () => {
+    const user = await openDemoDashboard();
+    await user.click(screen.getByRole('button', { name: 'Investigate v2.4.0' }));
+    await screen.findByRole('heading', { name: /No-Go:/ });
+    await user.click(screen.getByRole('tab', { name: 'Score breakdown' }));
+    expect(screen.getByRole('heading', { name: 'How this score was calculated' })).toBeInTheDocument();
+    expect(screen.getAllByText('capped').length).toBeGreaterThan(0);
+    expect(screen.getByText(/evidence digest/)).toBeInTheDocument();
+  });
+
+  it('renders the issue-level risk view for a work item', async () => {
+    render(<IssueRisk mode="demo" issueKey="PAY-201" embedded />);
+    expect(await screen.findByText('+33.1 pts')).toBeInTheDocument();
+    expect(screen.getByText(/36% of release risk · rank 1 of 9 work items/)).toBeInTheDocument();
+    expect(screen.getAllByText('Blocked by').length).toBeGreaterThan(0);
+    expect(screen.getByText('refunds-api')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Engineering context' })).toBeInTheDocument();
+  });
+});

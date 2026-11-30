@@ -10,6 +10,7 @@
  * Only fields documented on the object-type reference pages are selected:
  * https://developer.atlassian.com/platform/teamwork-graph/api-reference/object-types/
  */
+import persisted from './persisted-queries.json';
 
 export const PULL_REQUESTS_QUERY = `query releaseGatekeeper_issuePullRequests($id: ID!, $after: String) {
   jiraWorkItemLinkedExternalPullRequests(id: $id, first: 25, after: $after) {
@@ -107,24 +108,11 @@ function persistedQuery(operation: string, fragment: string): string {
 export const PERSISTED_VULNERABILITIES_QUERY = persistedQuery('releaseGatekeeper_issueVulnerabilities', VULNERABILITY_FIELDS);
 export const PERSISTED_BUILDS_QUERY = persistedQuery('releaseGatekeeper_issueBuilds', BUILD_FIELDS);
 
-/** Cypher registered as persisted queries (one-time, by an app contributor). */
-export const PERSISTED_CYPHER = {
-  vulnerabilities: {
-    envVar: 'TWG_QUERY_KEY_VULNERABILITIES',
-    name: 'release-gatekeeper-issue-vulnerabilities',
-    column: 'vuln',
-    cypher:
-      'MATCH (item:JiraWorkItem {ari: $issueAri})-[:jira_work_item_links_external_vulnerability]->(vuln:ExternalVulnerability) RETURN vuln',
-    paramsSchema: [{ name: 'issueAri', type: 'ARI', required: true }],
-  },
-  builds: {
-    envVar: 'TWG_QUERY_KEY_BUILDS',
-    name: 'release-gatekeeper-issue-builds',
-    column: 'build',
-    cypher: 'MATCH (item:JiraWorkItem {ari: $issueAri})-[:jira_work_item_links_external_build]->(build:ExternalBuild) RETURN build',
-    paramsSchema: [{ name: 'issueAri', type: 'ARI', required: true }],
-  },
-} as const;
+/**
+ * Cypher registered once as persisted queries by an app contributor
+ * (scripts/register-twg-queries.mjs). Single source of truth shared with that script.
+ */
+export const PERSISTED_CYPHER = persisted;
 
 /** Documented ARI format for Jira work items: ari:cloud:jira:{siteId}:issue/{issueId}. */
 export function issueAri(cloudId: string, issueId: string): string {

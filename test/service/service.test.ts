@@ -1,0 +1,162 @@
+import { describe, expect, it } from 'vitest';
+import { AppError } from '../../src/security/errors';
+import { ValidationError } from '../../src/security/validation';
+import { StaticAccessControl } from '../../src/security/access';
+import type { ContextProvider } from '../../src/integrations/types';
+import { healthyContext } from '../fixtures/context';
+import { createHarness } from '../fixtures/harness';
+
+const ALL_V240_PATCHES = [
+  'v240-resolve-pay-231',
+  'v240-resolve-plat-88',
+  'v240-patch-cve',
+  'v240-merge-pr-482',
+  'v240-restore-ledger',
+  'v240-refresh-runbook',
+  'v240-finish-scope',
+];
+
+describe('demo workspace (seeded releases)', () => {
+  it('assesses v2.4.0 as No-Go and v2.5.0 as Go', async () => {
+    const svc = createHarness().service();
+    const risky = await svc.assess('demo', undefined, 'demo-2.4.0');
+    expect(risky.assessment.mode).toBe('demo');
+    expect(risky.assessment.readiness.status).toBe('NO_GO');
+    expect(risky.assessment.score).toBe(91);
+    expect(risky.assessment.stats).toMatchObject({ openBlockers: 2, openPullRequests: 1, criticalVulnerabilities: 1, unhealthyComponents: 1, staleRunbooks: 1 });
+    expect(risky.assessment.findings.every((f) => f.sources.every((s) => s.source === 'demo'))).toBe(true);
+
+    const ready = await svc.assess('demo', undefined, 'demo-2.5.0');
+    expect(ready.assessment.readiness.status).toBe('GO');
+    expect(ready.assessment.confidence.score).toBe(100);
+  });
+
+  it('demonstrates remediation: every simulated fix lowers the score until the release is Go', async () => {
+    const svc = createHarness().service();
+    let previous = (await svc.assess('demo', undefined, 'demo-2.4.0')).assessment.score;
+    let last;
+    for (const patch of ALL_V240_PATCHES) {
+      last = await svc.applyDemoPatch(patch);
+      expect(last.assessment.score).toBeLessThanOrEqual(previous);
+      expect(last.assessment.delta).toBeDefined();
+      previous = last.assessment.score;
+    }
+    expect(last?.assessment.score).toBe(0);
+    expect(last?.assessment.readiness.status).toBe('GO');
+    expect(last?.history.length).toBe(ALL_V240_PATCHES.length + 1);
+  });
+
+  it('reuses a recent assessment unless fresh evidence is forced, and throttles rapid re-assessment', async () => {
+    const h = createHarness();
+    const svc = h.service();
+    const first = await svc.assess('demo', undefined, 'demo-2.4.0');
+    expect(first.fromCache).toBe(false);
+    h.clock.advance(5_000);
+    expect((await svc.assess('demo', undefined, 'demo-2.4.0', { maxAgeMinutes: 15 })).fromCache).toBe(true);
+    expect((await svc.assess('demo', undefined, 'demo-2.4.0', { force: true, throttle: true })).fromCache).toBe(true);
+    h.clock.advance(20_000);
+    expect((await svc.assess('demo', undefined, 'demo-2.4.0', { force: true, throttle: true })).fromCache).toBe(false);
+  });
+
+  it('resolves agent release references by name or id', async () => {
+    const svc = createHarness().service();
+    for (const ref of ['v2.4.0', '2.4.0', 'V2.4.0', 'demo-2.4.0']) {
+      expect((await svc.resolveReleaseRef('demo', undefined, ref)).id).toBe('demo-2.4.0');
+    }
+    const error = await svc.resolveReleaseRef('demo', undefined, 'v9.9.9').catch((e) => e);
+    expect(error).toBeInstanceOf(AppError);
+    expect(error.code).toBe('NOT_FOUND');
+    expect(error.hint).toContain('v2.4.0');
+  });
+
+  it('explains issue-level risk for a demo work item', async () => {
+    const svc = createHarness().service();
+    const risk = await svc.issueRisk('demo', 'PAY-201', { assessIfMissing: true });
+    expect(risk.view?.issueKey).toBe('PAY-201');
+    expect(risk.view?.rank).toBe(1);
+    expect(risk.view?.blockedBy.map((d) => d.blockerKey)).toContain('PAY-231');
+    await expect(svc.issueRisk('demo', 'PAY-999')).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
+
+  it('reset clears simulated fixes, demo assessments and demo decisions', async () => {
+    const svc = createHarness().service();
+    await svc.applyDemoPatch('v240-patch-cve');
+    await svc.recordDecision({ mode: 'demo', projectKey: '', releaseId: 'demo-2.4.0', decision: 'NO_GO', justification: 'Rehearsal of the demo flow.', channel: 'jira-ui' });
+    await svc.resetDemo();
+    expect(await svc.demoState.getAppliedPatches()).toEqual([]);
+    expect(await svc.listDecisions('demo', undefined, 'demo-2.4.0')).toEqual([]);
+    expect(await svc.cachedAssessment('demo', undefined, 'demo-2.4.0')).toBeUndefined();
+  });
+});
+
+describe('Go/No-Go decisions', () => {
+  it('records an auditable decision with actor, timestamp and assessment snapshot', async () => {
+    const svc = createHarness().service({ accountId: 'acc-42' });
+    const record = await svc.recordDecision({
+      mode: 'demo',
+      projectKey: '',
+      releaseId: 'demo-2.4.0',
+      decision: 'NO_GO',
+      justification: '  Critical CVE still open.  ',
+      channel: 'jira-ui',
+    });
+    expect(record).toMatchObject({ sequence: 1, decision: 'NO_GO', justification: 'Critical CVE still open.', actor: { accountId: 'acc-42', displayName: 'Test User' } });
+    expect(record.assessment).toMatchObject({ status: 'NO_GO', score: 91 });
+    expect(record.overridesRecommendation).toBe(false);
+    // The snapshot holds aggregates only, never entity titles.
+    expect(JSON.stringify(record.assessment)).not.toContain('json-parse-lite');
+  });
+
+  it('flags a Go that overrides a No-Go recommendation', async () => {
+    const svc = createHarness().service();
+    const record = await svc.recordDecision({ mode: 'demo', projectKey: '', releaseId: 'demo-2.4.0', decision: 'GO', justification: 'Hotfix approved by the CTO.', channel: 'agent-action' });
+    expect(record.overridesRecommendation).toBe(true);
+    expect(record.channel).toBe('agent-action');
+  });
+
+  it('rejects short justifications', async () => {
+    const svc = createHarness().service();
+    await expect(svc.recordDecision({ mode: 'demo', projectKey: '', releaseId: 'demo-2.4.0', decision: 'GO', justification: 'ok', channel: 'jira-ui' })).rejects.toBeInstanceOf(ValidationError);
+  });
+
+  it('enforces the Jira project permission for live releases', async () => {
+    const live = (): ContextProvider => ({
+      mode: 'live',
+      listReleases: async () => [healthyContext().release],
+      getRelease: async () => healthyContext().release,
+      collect: async () => healthyContext(),
+      findIssueReleases: async () => undefined,
+    });
+    const h = createHarness();
+    const denied = h.service({ live, access: new StaticAccessControl({ canRecord: false }) });
+    await expect(
+      denied.recordDecision({ mode: 'live', projectKey: 'REL', releaseId: '10001', decision: 'GO', justification: 'Looks good to me.', channel: 'jira-ui' }),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    const allowed = h.service({ live });
+    const record = await allowed.recordDecision({ mode: 'live', projectKey: 'REL', releaseId: '10001', decision: 'GO', justification: 'Looks good to me.', channel: 'jira-ui' });
+    expect(record.mode).toBe('live');
+    expect(record.assessment.status).toBe('GO');
+  });
+});
+
+describe('settings', () => {
+  it('only Jira admins can change the policy, and values are validated', async () => {
+    const h = createHarness();
+    await expect(h.service({ access: new StaticAccessControl({ admin: false }) }).saveSettings({ noGo: 50 })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    const admin = h.service();
+    await expect(admin.saveSettings({ runbookLabel: 'bad label"' })).rejects.toBeInstanceOf(ValidationError);
+    await expect(admin.saveSettings({ conditionalGo: 70, noGo: 50 })).rejects.toBeInstanceOf(ValidationError);
+    const saved = await admin.saveSettings({ noGo: 50, conditionalGo: 15, staleAfterDays: 30, decisionPermission: 'ADMINISTER_PROJECTS' });
+    expect(saved).toMatchObject({ thresholds: { noGo: 50, conditionalGo: 15 }, staleAfterDays: 30, decisionPermission: 'ADMINISTER_PROJECTS' });
+    const policy = await h.service().policy();
+    expect(policy.thresholds.noGo).toBe(50);
+    expect(policy.version).toContain('+custom');
+  });
+
+  it('a stricter documentation policy changes the deterministic result', async () => {
+    const h = createHarness();
+    await h.service().saveSettings({ staleAfterDays: 7 });
+    const a = await h.service().assess('demo', undefined, 'demo-2.5.0');
+    expect(a.assessment.findings.some((f) => f.kind === 'stale_runbook')).toBe(true);
+  });
+});

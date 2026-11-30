@@ -34,9 +34,12 @@ export class DecisionRepository {
 
   async append(record: Omit<DecisionRecord, 'id' | 'sequence'>): Promise<DecisionRecord> {
     const prefix = this.releasePrefix(record.mode, record.projectKey, record.releaseId);
+    let lastTried = 0;
     for (let attempt = 0; attempt < MAX_APPEND_ATTEMPTS; attempt++) {
       const existing = await this.list(record.mode, record.projectKey, record.releaseId);
-      const sequence = (existing[0]?.sequence ?? 0) + 1 + attempt;
+      // Never reuse a sequence that was already contended, even if the listing lags behind writes.
+      const sequence = Math.max((existing[0]?.sequence ?? 0) + 1, lastTried + 1);
+      lastTried = sequence;
       const key = `${prefix}${String(sequence).padStart(6, '0')}`;
       const full: DecisionRecord = { ...record, id: key, sequence };
       if (await this.store.setIfAbsent(key, full)) return full;

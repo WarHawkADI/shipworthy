@@ -1,7 +1,8 @@
 /**
- * PREVIEW ONLY. Replaces @forge/bridge when the UI runs with `vite --mode preview`.
- * Calls go through the real resolver handlers, service and engine, backed by an
- * in-memory store and the synthetic demo workspace. Live data is unavailable here.
+ * PREVIEW ONLY. Replaces @forge/bridge when the UI runs with `vite --mode preview`
+ * (and in UI tests). Calls go through the real resolver handlers, service and
+ * engine, backed by an in-memory store and the synthetic demo workspace.
+ * Live data is unavailable here.
  */
 import { createResolverHandlers } from '../../../../src/resolvers/handlers';
 import { DemoContextProvider } from '../../../../src/integrations/demo/demo-provider';
@@ -9,7 +10,7 @@ import { StaticAccessControl } from '../../../../src/security/access';
 import { GatekeeperService } from '../../../../src/service/gatekeeper-service';
 import { MemoryKeyValueStore } from '../../../../src/storage/kv';
 
-const store = new MemoryKeyValueStore();
+let store = new MemoryKeyValueStore();
 const clock = (): Date => new Date();
 const handlers = createResolverHandlers(
   () =>
@@ -22,16 +23,21 @@ const handlers = createResolverHandlers(
     }),
 );
 
+/** Test helper: start from an empty workspace. */
+export function resetPreviewState(): void {
+  store = new MemoryKeyValueStore();
+}
+
 const params = new URLSearchParams(window.location.search);
 const isPanel = params.get('module') === 'panel';
-const latency = Number(params.get('latency') ?? 350);
+const latency = Number(params.get('latency') ?? (import.meta.env.MODE === 'test' ? 0 : 350));
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export async function invoke(functionKey: string, payload?: Record<string, unknown>): Promise<unknown> {
   const handle = handlers[functionKey];
   if (!handle) throw new Error(`Unknown resolver ${functionKey}`);
-  await sleep(latency);
+  if (latency > 0) await sleep(latency);
   return handle(payload ?? {}, {
     accountId: 'preview-user',
     extension: isPanel
@@ -88,6 +94,6 @@ export const router = {
 };
 
 export function showFlag(options: { title?: string; description?: string }) {
-  console.info('[preview] flag', options.title, options.description ?? '');
+  if (import.meta.env.MODE !== 'test') console.info('[preview] flag', options.title, options.description ?? '');
   return { close: async () => true };
 }

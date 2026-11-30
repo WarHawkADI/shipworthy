@@ -57,7 +57,8 @@ export class AssessmentRepository {
     const entry: ReleaseSummaryIndexEntry = { releaseId, releaseName: name, summary };
     await this.store.set(`${this.summaryPrefix(scope, projectKey)}${releaseId}`, entry, ttl);
     const historyPrefix = this.historyPrefix(scope, projectKey, releaseId);
-    await this.store.set(`${historyPrefix}${pad(new Date(assessment.assessedAt).getTime())}`, summary, ttl);
+    // The digest keeps two assessments made in the same millisecond from overwriting each other.
+    await this.store.set(`${historyPrefix}${pad(new Date(assessment.assessedAt).getTime())}-${assessment.inputDigest.slice(0, 8)}`, summary, ttl);
     const history = await listAll<AssessmentSummary>(this.store, historyPrefix, 200);
     const excess = history.length - HISTORY_LIMIT;
     if (excess > 0) {

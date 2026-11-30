@@ -1,6 +1,6 @@
 import type { Severity } from '../models/common';
 import type { RiskLevel } from '../models/assessment';
-import type { CoverageState, EvidenceCategory } from '../models/evidence';
+import type { CoverageState } from '../models/evidence';
 import type { RiskCategory } from '../models/finding';
 import type { CategoryPolicy, GateRule, ScoringPolicy } from '../models/policy';
 import { RISK_CATEGORIES } from '../models/finding';

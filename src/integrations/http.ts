@@ -83,7 +83,7 @@ export async function readJson<T>(response: HttpResponseLike, source: EvidenceSo
 /** Throw a typed error for non-2xx responses, keeping the body out of user-facing text. */
 export async function ensureOk(response: HttpResponseLike, source: EvidenceSource, what: string): Promise<void> {
   if (response.ok) return;
-  let detail = '';
+  let detail: string;
   try {
     const body = (await response.json()) as { errorMessages?: string[]; message?: string };
     detail = body.errorMessages?.[0] ?? body.message ?? '';

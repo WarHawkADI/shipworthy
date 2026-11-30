@@ -1,8 +1,9 @@
 {
   "extends": "../tsconfig.json",
   "compilerOptions": {
+    "rootDir": "..",
     "types": ["node"],
     "noEmit": true
   },
-  "include": ["../src/**/*.ts", "./**/*.ts", "../vitest.config.mts"]
+  "include": ["../src/**/*.ts", "./**/*.ts"]
 }
