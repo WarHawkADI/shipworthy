@@ -12,7 +12,7 @@ Taken from the built-in demo workspace in the local preview, which runs the same
 
 | Release dashboard | Release overview |
 |---|---|
-| ![Release dashboard with verdicts, risk scores, blockers, evidence coverage and confidence for every release](docs/images/dashboard.png) | ![Release v2.4.0: No-Go at risk 91, the three release-blocking risks, confidence, coverage and key signals](docs/images/release-overview.png) |
+| ![Release dashboard with verdicts, risk scores, blockers, evidence coverage and confidence for every release](docs/images/dashboard.png) | ![Release v2.4.0: No-Go at risk 91, the three release-blocking risks, confidence, coverage, key signals, and the Copy brief, Record decision and Re-assess actions](docs/images/release-overview.png) |
 | **Blast-radius map** | **Path to Go and what-if** |
 | ![Blast-radius map: the release in the centre, components coloured by health, work items sized by risk, and the external blockers PAY-231 and PLAT-88](docs/images/blast-radius-map.png) | ![Path to Go: steps 1–3 reach Go with conditions and steps 1–5 reach Go; the what-if shows risk 91 → 23](docs/images/path-to-go.png) |
 
