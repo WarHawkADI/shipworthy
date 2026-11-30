@@ -1,0 +1,269 @@
+modules:
+  jira:projectPage:
+    - key: release-gatekeeper-page
+      title: Release Gatekeeper
+      icon: resource:gatekeeper-ui;icon.svg
+      resource: gatekeeper-ui
+      resolver:
+        function: resolver
+  jira:issuePanel:
+    - key: release-gatekeeper-issue-panel
+      title: Release risk
+      icon: resource:gatekeeper-ui;icon.svg
+      resource: gatekeeper-ui
+      resolver:
+        function: resolver
+
+  # Shared deterministic actions: used by the Rovo agent and exposed as MCP tools.
+  action:
+    - key: list_releases
+      name: List releases
+      function: list-releases-fn
+      actionVerb: GET
+      description: >-
+        List the releases (Jira fix versions) of a project with their latest Release Gatekeeper
+        risk score, verdict and Go/No-Go decision. Use it to find a release id or name.
+      inputs:
+        projectKey:
+          title: Project key
+          type: string
+          required: false
+          description: Jira project key, for example PAY. Defaults to the current project. Not needed for the demo workspace.
+        dataSource:
+          title: Data source
+          type: string
+          required: false
+          description: '"live" (default) for this site, or "demo" for the synthetic Payments Platform demo workspace.'
+        includeReleased:
+          title: Include released
+          type: boolean
+          required: false
+          description: Set to true to include versions that are already released.
+    - key: analyze_release_blast_radius
+      name: Analyze release blast radius
+      function: analyze-blast-radius-fn
+      actionVerb: GET
+      description: >-
+        Collect fresh evidence for a release and return its deterministic risk score (0-100), verdict,
+        blockers, impacted components, blocking chains, issues ranked by risk and remediation plan.
+      inputs:
+        release:
+          title: Release
+          type: string
+          required: true
+          description: Release name (for example v2.4.0) or Jira version id.
+        projectKey:
+          title: Project key
+          type: string
+          required: false
+          description: Jira project key. Defaults to the current project. Not needed for the demo workspace.
+        dataSource:
+          title: Data source
+          type: string
+          required: false
+          description: '"live" (default) for this site, or "demo" for the synthetic Payments Platform demo workspace.'
+    - key: get_release_readiness_report
+      name: Get release readiness report
+      function: readiness-report-fn
+      actionVerb: GET
+      description: >-
+        Return the release readiness report: Go/No-Go verdict, risk score, confidence, evidence coverage,
+        findings with explanations, score breakdown, remediation plan, trend and decision history.
+      inputs:
+        release:
+          title: Release
+          type: string
+          required: true
+          description: Release name (for example v2.4.0) or Jira version id.
+        projectKey:
+          title: Project key
+          type: string
+          required: false
+          description: Jira project key. Defaults to the current project. Not needed for the demo workspace.
+        dataSource:
+          title: Data source
+          type: string
+          required: false
+          description: '"live" (default) for this site, or "demo" for the synthetic Payments Platform demo workspace.'
+    - key: check_runbook_freshness
+      name: Check runbook freshness
+      function: runbook-freshness-fn
+      actionVerb: GET
+      description: >-
+        Check whether every component changed by a release has a runbook and whether those runbooks
+        were updated within the freshness policy.
+      inputs:
+        release:
+          title: Release
+          type: string
+          required: true
+          description: Release name (for example v2.4.0) or Jira version id.
+        projectKey:
+          title: Project key
+          type: string
+          required: false
+          description: Jira project key. Defaults to the current project. Not needed for the demo workspace.
+        component:
+          title: Component
+          type: string
+          required: false
+          description: Optional component name to check, for example ledger-service.
+        dataSource:
+          title: Data source
+          type: string
+          required: false
+          description: '"live" (default) for this site, or "demo" for the synthetic Payments Platform demo workspace.'
+    - key: record_release_decision
+      name: Record Go/No-Go decision
+      function: record-decision-fn
+      actionVerb: CREATE
+      description: >-
+        Record a Go or No-Go decision for a release in the append-only audit trail, together with a
+        justification and a snapshot of the current assessment. Only call when the user explicitly asks.
+      inputs:
+        release:
+          title: Release
+          type: string
+          required: true
+          description: Release name (for example v2.4.0) or Jira version id.
+        decision:
+          title: Decision
+          type: string
+          required: true
+          description: GO or NO_GO, exactly as stated by the user.
+        justification:
+          title: Justification
+          type: string
+          required: true
+          description: The user's reason for the decision, at least 10 characters. Never invent one.
+        projectKey:
+          title: Project key
+          type: string
+          required: false
+          description: Jira project key. Defaults to the current project. Not needed for the demo workspace.
+        dataSource:
+          title: Data source
+          type: string
+          required: false
+          description: '"live" (default) for this site, or "demo" for the synthetic Payments Platform demo workspace.'
+    - key: get_issue_release_risk
+      name: Get work item release risk
+      function: issue-risk-fn
+      actionVerb: GET
+      description: >-
+        Explain how much a single Jira work item contributes to its release's risk: its findings,
+        blockers, impacted components and linked pull requests.
+      inputs:
+        issueKey:
+          title: Work item key
+          type: string
+          required: false
+          description: Jira work item key, for example PAY-201. Defaults to the current work item.
+        dataSource:
+          title: Data source
+          type: string
+          required: false
+          description: '"live" (default) for this site, or "demo" for the synthetic Payments Platform demo workspace.'
+
+  rovo:agent:
+    - key: release-gatekeeper-agent
+      name: Release Gatekeeper
+      description: >-
+        Tells you whether a Jira release is safe to deploy, why it is blocked and what to fix first,
+        using a deterministic, evidence-based risk assessment.
+      icon: resource:gatekeeper-ui;icon.svg
+      prompt: resource:rovo-agent;prompt.md
+      conversationStarters:
+        - Is v2.4.0 in the demo workspace safe to deploy?
+        - Why is this release blocked?
+        - What should the team fix first before release?
+        - What evidence is missing for this release?
+      followUpPrompt: >-
+        Suggest up to three short follow-up questions about the same release, such as which components
+        are affected, which work items contribute most risk, or recording a Go/No-Go decision.
+      actions:
+        - list_releases
+        - analyze_release_blast_radius
+        - get_release_readiness_report
+        - check_runbook_freshness
+        - record_release_decision
+        - get_issue_release_risk
+      skills:
+        - release-readiness-audit
+
+  rovo:skill:
+    - key: release-readiness-audit
+      source:
+        dir: rovo/skills/release-readiness-audit
+      dependencies:
+        tools:
+          - list_releases
+          - analyze_release_blast_radius
+          - get_release_readiness_report
+          - check_runbook_freshness
+          - record_release_decision
+          - get_issue_release_risk
+
+  rovo:mcp:
+    - key: release-gatekeeper-mcp
+      name: Release Gatekeeper
+      tools:
+        - analyze_release_blast_radius
+        - get_release_readiness_report
+        - check_runbook_freshness
+        - record_release_decision
+        - list_releases
+        - get_issue_release_risk
+
+  function:
+    - key: resolver
+      handler: index.handler
+    - key: list-releases-fn
+      handler: index.listReleases
+    - key: analyze-blast-radius-fn
+      handler: index.analyzeReleaseBlastRadius
+    - key: readiness-report-fn
+      handler: index.getReleaseReadinessReport
+    - key: runbook-freshness-fn
+      handler: index.checkRunbookFreshness
+    - key: record-decision-fn
+      handler: index.recordReleaseDecision
+    - key: issue-risk-fn
+      handler: index.getIssueReleaseRisk
+
+resources:
+  - key: gatekeeper-ui
+    path: static/gatekeeper/build
+  - key: rovo-agent
+    path: rovo/agent
+
+permissions:
+  scopes:
+    # Jira: releases, work items, links, components, permission checks (all called as the user)
+    - read:jira-work
+    - read:jira-user
+    # Confluence: runbook discovery with CQL (optional Confluence connection)
+    - search:confluence
+    # Teamwork Graph: development signals linked to work items (read-only, as the user)
+    - read:graph:issue:jira
+    - read:graph:pull-request:external
+    - read:graph:deployment:external
+    - read:graph:vulnerability:external
+    - read:graph:build:external
+    # Forge KVS: cached assessments, append-only decision audit, settings
+    - storage:app
+  content:
+    styles:
+      - unsafe-inline
+
+app:
+  id: ari:cloud:ecosystem::app/00000000-0000-0000-0000-000000000000
+  runtime:
+    name: nodejs22.x
+    architecture: arm64
+    memoryMB: 512
+  compatibility:
+    jira:
+      required: true
+    confluence:
+      required: false

@@ -1,0 +1,174 @@
+import { showFlag } from '@forge/bridge';
+import { useEffect, useState } from 'react';
+import type { AssessmentResponse, BootstrapResponse, DataSourceMode, DecisionRecord } from '../types';
+import { api } from '../lib/api';
+import { formatDate, releaseDueText } from '../lib/format';
+import { STATUS_LABEL } from '../lib/shared';
+import { useAsync } from '../hooks/useAsync';
+import { ArrowLeftIcon, RefreshIcon } from '../components/Icons';
+import { ErrorState, LoadingBlock, Spinner } from '../components/States';
+import { AssessmentHero, DeltaBanner, StatStrip } from './release/Hero';
+import { FindingsTab } from './release/FindingsTab';
+import { RemediationTab } from './release/RemediationTab';
+import { EvidenceTab } from './release/EvidenceTab';
+import { BreakdownTab } from './release/BreakdownTab';
+import { DecisionsTab } from './release/DecisionsTab';
+
+type Tab = 'findings' | 'remediation' | 'evidence' | 'breakdown' | 'decisions';
+
+export interface ReleaseDetailProps {
+  boot: BootstrapResponse;
+  mode: DataSourceMode;
+  releaseId: string;
+  onBack: () => void;
+  onDemoStateChanged?: () => void;
+}
+
+function notify(title: string, description?: string, type: 'success' | 'info' | 'warning' | 'error' = 'success') {
+  try {
+    showFlag({ id: `rg-${Date.now()}`, title, description, type, isAutoDismiss: true });
+  } catch {
+    // Flags are unavailable outside Jira; the inline banners still show the result.
+  }
+}
+
+export function ReleaseDetail({ boot, mode, releaseId, onBack, onDemoStateChanged }: ReleaseDetailProps) {
+  const [tab, setTab] = useState<Tab>('findings');
+  const [busy, setBusy] = useState<'assess' | undefined>();
+  const [busyPatchId, setBusyPatchId] = useState<string | undefined>();
+  const [actionError, setActionError] = useState<unknown>();
+
+  const state = useAsync<AssessmentResponse>(async () => {
+    const cached = await api.getAssessment(mode, releaseId);
+    return cached ?? api.assessRelease(mode, releaseId, false);
+  }, [mode, releaseId]);
+
+  const data = state.data;
+
+  useEffect(() => {
+    setTab('findings');
+  }, [releaseId]);
+
+  const reassess = async () => {
+    setBusy('assess');
+    setActionError(undefined);
+    try {
+      const next = await api.assessRelease(mode, releaseId, true);
+      state.setData(next);
+      const d = next.assessment.delta;
+      notify(
+        'Re-assessed with fresh evidence',
+        d ? `Risk ${d.previousScore} → ${next.assessment.score}. ${STATUS_LABEL[next.assessment.readiness.status]}.` : `${STATUS_LABEL[next.assessment.readiness.status]} · risk ${next.assessment.score}`,
+        'info',
+      );
+    } catch (e) {
+      setActionError(e);
+    } finally {
+      setBusy(undefined);
+    }
+  };
+
+  const simulateFix = async (patchId: string) => {
+    setBusyPatchId(patchId);
+    setActionError(undefined);
+    try {
+      const next = await api.applyDemoPatch(patchId);
+      state.setData(next);
+      onDemoStateChanged?.();
+      const d = next.assessment.delta;
+      notify('Simulated fix applied', d ? `Risk ${d.previousScore} → ${next.assessment.score} · ${STATUS_LABEL[next.assessment.readiness.status]}` : undefined);
+    } catch (e) {
+      setActionError(e);
+    } finally {
+      setBusyPatchId(undefined);
+    }
+  };
+
+  const onRecorded = (record: DecisionRecord) => {
+    if (!data) return;
+    state.setData({ ...data, decisions: [record, ...data.decisions] });
+    notify(`Recorded ${record.decision === 'GO' ? 'Go' : 'No-Go'} for ${record.releaseName}`, record.overridesRecommendation ? 'Flagged as an override of the engine recommendation.' : undefined);
+  };
+
+  const release = data?.assessment.release;
+
+  return (
+    <div className="rg-stack rg-stack--loose">
+      <div className="rg-stack rg-stack--tight">
+        <div>
+          <button type="button" className="rg-button rg-button--subtle rg-button--small" onClick={onBack}>
+            <ArrowLeftIcon size={12} /> All releases
+          </button>
+        </div>
+        <div className="rg-header" style={{ marginBottom: 0 }}>
+          <div className="rg-stack rg-stack--tight">
+            <div className="rg-row">
+              <h1>{release?.name ?? 'Release'}</h1>
+              {release?.mode === 'demo' ? <span className="rg-lozenge rg-lozenge--discovery">Demo workspace</span> : null}
+            </div>
+            {release ? (
+              <span className="rg-muted">
+                {release.description ? `${release.description} · ` : ''}
+                {release.releaseDate ? `Release date ${formatDate(release.releaseDate)} (${releaseDueText(release.releaseDate, release.released)})` : releaseDueText(undefined, release.released)}
+                {release.projectName ? ` · ${release.projectName}` : ''}
+              </span>
+            ) : null}
+          </div>
+          <div className="rg-row">
+            <button type="button" className="rg-button" onClick={() => setTab('decisions')} disabled={!data}>
+              Record decision
+            </button>
+            <button type="button" className="rg-button rg-button--primary" onClick={() => void reassess()} disabled={!data || Boolean(busy) || Boolean(busyPatchId)}>
+              {busy === 'assess' ? <Spinner label="Re-assessing" /> : <RefreshIcon size={14} />}
+              {busy === 'assess' ? 'Collecting evidence…' : 'Re-assess'}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {state.error ? <ErrorState error={state.error} onRetry={() => void state.reload()} /> : null}
+      {actionError ? <ErrorState error={actionError} /> : null}
+      {state.loading && !data ? (
+        <LoadingBlock
+          label={mode === 'demo' ? 'Assessing the demo release…' : 'Collecting evidence from Jira, Teamwork Graph and Confluence…'}
+          rows={4}
+        />
+      ) : null}
+
+      {data ? (
+        <>
+          <AssessmentHero assessment={data.assessment} history={data.history} />
+          <DeltaBanner assessment={data.assessment} />
+          <StatStrip assessment={data.assessment} />
+          <div className="rg-stack">
+            <div className="rg-tabs" role="tablist" aria-label="Assessment details">
+              {(
+                [
+                  ['findings', 'Findings', data.assessment.findings.length],
+                  ['remediation', 'Remediation plan', data.assessment.recommendations.length],
+                  ['evidence', 'Evidence', data.assessment.coverage.percent === 100 ? undefined : `${data.assessment.coverage.percent}%`],
+                  ['breakdown', 'Score breakdown', undefined],
+                  ['decisions', 'Decisions', data.decisions.length],
+                ] as Array<[Tab, string, number | string | undefined]>
+              ).map(([key, label, count]) => (
+                <button key={key} type="button" role="tab" id={`tab-${key}`} aria-selected={tab === key} aria-controls={`panel-${key}`} className="rg-tab" onClick={() => setTab(key)}>
+                  {label}
+                  {count !== undefined ? <span className="rg-tab__count">{count}</span> : null}
+                </button>
+              ))}
+            </div>
+            <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
+              {tab === 'findings' ? <FindingsTab assessment={data.assessment} onSimulateFix={mode === 'demo' ? simulateFix : undefined} busyPatchId={busyPatchId} /> : null}
+              {tab === 'remediation' ? <RemediationTab assessment={data.assessment} onSimulateFix={mode === 'demo' ? simulateFix : undefined} busyPatchId={busyPatchId} /> : null}
+              {tab === 'evidence' ? <EvidenceTab assessment={data.assessment} /> : null}
+              {tab === 'breakdown' ? <BreakdownTab assessment={data.assessment} policy={boot.policy} /> : null}
+              {tab === 'decisions' ? (
+                <DecisionsTab mode={mode} assessment={data.assessment} decisions={data.decisions} capabilities={boot.capabilities} onRecorded={onRecorded} />
+              ) : null}
+            </div>
+          </div>
+        </>
+      ) : null}
+    </div>
+  );
+}

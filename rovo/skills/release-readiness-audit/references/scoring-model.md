@@ -1,0 +1,57 @@
+# Scoring model (deterministic)
+
+Release Gatekeeper calculates every number below in code. The same engine and policy are used by the Jira UI, the Rovo agent and the MCP tools, so they always agree.
+
+## Risk score (0-100)
+
+1. Each finding earns `points = category weight × severity multiplier`.
+2. Each category's points are capped.
+3. The capped categories are summed and clamped to 100.
+4. A finding's **contribution** is its share of the final score after caps, so contributions add up to the score.
+
+| Category | Weight | Cap |
+|---|---|---|
+| Open blocking dependencies | 22 | 40 |
+| Security vulnerabilities | 28 | 40 |
+| Failed deployments & builds | 18 | 30 |
+| Unmerged pull requests | 12 | 24 |
+| Unhealthy components | 14 | 20 |
+| Unfinished release scope | 10 | 15 |
+| Missing component ownership | 8 | 10 |
+| Missing runbooks | 10 | 15 |
+| Stale documentation | 8 | 10 |
+| Missing evidence | 6 | 15 |
+
+Severity multipliers: critical 1.0, high 0.7, medium 0.4, low 0.15, info 0.
+
+Risk levels: Low 0-19, Moderate 20-39, Elevated 40-59, High 60-79, Critical 80-100.
+
+## Gates (force No-Go)
+
+- A critical blocking dependency (an unresolved issue that *blocks* release work).
+- A critical, open vulnerability.
+- A failed or rolled-back production deployment.
+
+## Verdicts (evaluated in order)
+
+1. **No-Go**: any gate, or score ≥ 60 (default No-Go threshold).
+2. **Needs investigation**: required evidence (work items, dependencies) unavailable, evidence coverage < 60%, or confidence < 60%.
+3. **Go with conditions**: any high-severity finding, or score ≥ 20.
+4. **Go**: otherwise.
+
+Admins can change the thresholds; the report includes the `policyVersion` used.
+
+## Confidence and coverage
+
+- **Evidence coverage**: weighted share of evidence sources that could be checked (work items 20, dependencies 15, pull requests 15, vulnerabilities 15, deployments 12, components 10, documentation 8, builds 5).
+- **Confidence** = evidence strength × freshness. Sources that returned *nothing linked* get reduced credit, because absence of data is not proof of safety. Evidence older than 1 hour, 1 day and 7 days is discounted to 90%, 75% and 50%.
+
+## Missing data
+
+| Evidence state | Meaning |
+|---|---|
+| complete | Data was collected and linked items were found. |
+| empty | The source was checked and nothing is linked; risk is unverified. |
+| partial | Some lookups failed or results were capped. |
+| not_configured | The integration is not set up on this site (for example Confluence not connected). |
+| unavailable / error | The source could not be reached. |

@@ -1,0 +1,56 @@
+{
+  "name": "blast-radius-release-gatekeeper",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Blast-Radius Release Gatekeeper: deterministic, evidence-based Jira release readiness for Jira, Rovo and MCP. Built on Atlassian Forge.",
+  "license": "MIT",
+  "type": "commonjs",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "npm run build:ui",
+    "build:ui": "vite build --config static/gatekeeper/vite.config.mts",
+    "dev:ui": "vite --config static/gatekeeper/vite.config.mts --mode preview",
+    "build:preview": "vite build --config static/gatekeeper/vite.config.mts --mode preview --outDir ../../.preview-build",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p static/gatekeeper/tsconfig.json --noEmit",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "security:scan": "node scripts/security-scan.mjs",
+    "verify": "npm run typecheck && npm run lint && npm test && npm run security:scan && npm run build && npm run forge:lint",
+    "forge:lint": "forge lint",
+    "forge:deploy": "npm run build && forge deploy",
+    "forge:install": "forge install"
+  },
+  "dependencies": {
+    "@forge/api": "^8.5.1",
+    "@forge/bridge": "^7.4.0",
+    "@forge/kvs": "^2.1.3",
+    "@forge/resolver": "^2.0.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@forge/cli": "^16.0.0",
+    "@testing-library/jest-dom": "^8.0.0",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.13",
+    "@types/node": "^22.20.7",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "eslint": "^10.16.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.14.0",
+    "jsdom": "^31.0.1",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.74.0",
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2"
+  }
+}

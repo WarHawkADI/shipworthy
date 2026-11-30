@@ -1,0 +1,257 @@
+import { useState } from 'react';
+import type { BootstrapResponse, PublicSettings, RiskCategory, Severity } from '../types';
+import { api } from '../lib/api';
+import { RISK_LEVEL_LABEL, SEVERITY_LABEL } from '../lib/format';
+import { STATUS_LABEL } from '../lib/shared';
+import { ArrowLeftIcon, BookIcon, BoxIcon, BugIcon, CheckCircleIcon, IssueIcon, LinkIcon, PullRequestIcon, RocketIcon, ShieldIcon, WrenchIcon } from '../components/Icons';
+import { ErrorState, Spinner } from '../components/States';
+
+const SOURCES: Array<{ icon: React.JSX.Element; name: string; what: string; how: string }> = [
+  { icon: <IssueIcon size={16} />, name: 'Work items & scope', what: 'Work items in the fix version and whether they are done', how: 'Jira REST (enhanced JQL search)' },
+  { icon: <LinkIcon size={16} />, name: 'Blocking dependencies', what: '“is blocked by” / “depends on” links and the blocker’s status', how: 'Jira issue links' },
+  { icon: <PullRequestIcon size={16} />, name: 'Pull requests', what: 'Open or draft pull requests linked to release work', how: 'Teamwork Graph curated query' },
+  { icon: <RocketIcon size={16} />, name: 'Deployments', what: 'Latest deployment per pipeline and environment', how: 'Teamwork Graph curated query' },
+  { icon: <BugIcon size={16} />, name: 'Vulnerabilities', what: 'Open vulnerabilities linked to release work', how: 'Teamwork Graph persisted query' },
+  { icon: <WrenchIcon size={16} />, name: 'Builds', what: 'Latest build per pipeline', how: 'Teamwork Graph persisted query' },
+  { icon: <BoxIcon size={16} />, name: 'Components', what: 'Components touched, owners and service health', how: 'Jira project components (health in demo data)' },
+  { icon: <BookIcon size={16} />, name: 'Runbooks', what: 'A runbook per component, updated within policy', how: 'Confluence CQL search by label' },
+];
+
+const SEVERITIES: Severity[] = ['critical', 'high', 'medium', 'low', 'info'];
+
+export function HowItWorks({ boot, onBack, onSettingsSaved }: { boot: BootstrapResponse; onBack: () => void; onSettingsSaved: (settings: PublicSettings) => void }) {
+  const policy = boot.policy;
+  const categories = Object.entries(policy.categories) as Array<[RiskCategory, { label: string; weight: number; cap: number }]>;
+  return (
+    <div className="rg-stack rg-stack--loose">
+      <div>
+        <button type="button" className="rg-button rg-button--subtle rg-button--small" onClick={onBack}>
+          <ArrowLeftIcon size={12} /> All releases
+        </button>
+      </div>
+      <header className="rg-brand">
+        <div className="rg-brand__mark">
+          <ShieldIcon size={22} />
+        </div>
+        <div>
+          <h1>How Release Gatekeeper decides</h1>
+          <div className="rg-brand__subtitle">One deterministic engine behind the Jira app, the Rovo agent and the MCP tools.</div>
+        </div>
+      </header>
+
+      <section className="rg-grid rg-grid--two">
+        <div className="rg-card rg-stack rg-stack--tight">
+          <h3>1. Connected engineering context</h3>
+          <p className="rg-muted">Evidence is discovered from the tools your team already uses, with your own permissions. No checklists to maintain.</p>
+        </div>
+        <div className="rg-card rg-stack rg-stack--tight">
+          <h3>2. Deterministic, explainable risk</h3>
+          <p className="rg-muted">Explicit weights, caps and gates produce the same score for the same evidence. Every finding explains what, why, where and what next.</p>
+        </div>
+        <div className="rg-card rg-stack rg-stack--tight">
+          <h3>3. Missing data is never “safe”</h3>
+          <p className="rg-muted">Unavailable or unlinked evidence lowers confidence. With too little evidence the verdict is “Needs investigation”, even when the score is low.</p>
+        </div>
+        <div className="rg-card rg-stack rg-stack--tight">
+          <h3>4. Ask anywhere, decide with an audit trail</h3>
+          <p className="rg-muted">Ask the Rovo agent “Is v2.4.0 safe to deploy?” or call the MCP tools from Claude Code or Cursor. Go/No-Go decisions are append-only.</p>
+        </div>
+      </section>
+
+      <section className="rg-card rg-card--flush">
+        <div style={{ padding: '16px 20px 0' }}>
+          <h3>Evidence sources</h3>
+        </div>
+        <div className="rg-table-wrap">
+          <table className="rg-table">
+            <thead>
+              <tr>
+                <th>Signal</th>
+                <th>What is checked</th>
+                <th>Source</th>
+              </tr>
+            </thead>
+            <tbody>
+              {SOURCES.map((s) => (
+                <tr key={s.name}>
+                  <td>
+                    <span className="rg-row">
+                      {s.icon} <strong>{s.name}</strong>
+                    </span>
+                  </td>
+                  <td className="rg-muted">{s.what}</td>
+                  <td className="rg-small">{s.how}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section className="rg-grid rg-grid--two" style={{ alignItems: 'start' }}>
+        <div className="rg-card rg-card--flush">
+          <div style={{ padding: '16px 20px 0' }}>
+            <h3>Scoring policy</h3>
+            <p className="rg-muted rg-small">Points = weight × severity multiplier, capped per category, clamped to 100. Policy {policy.version}.</p>
+          </div>
+          <table className="rg-table rg-table--compact">
+            <thead>
+              <tr>
+                <th>Category</th>
+                <th>Weight</th>
+                <th>Cap</th>
+              </tr>
+            </thead>
+            <tbody>
+              {categories.map(([key, c]) => (
+                <tr key={key}>
+                  <td>{c.label}</td>
+                  <td>{c.weight}</td>
+                  <td>{c.cap}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div className="rg-stack">
+          <div className="rg-card rg-stack rg-stack--tight">
+            <h3>Severity multipliers</h3>
+            <div className="rg-row">
+              {SEVERITIES.map((s) => (
+                <span key={s} className="rg-chip">
+                  {SEVERITY_LABEL[s]} × {policy.severityMultipliers[s]}
+                </span>
+              ))}
+            </div>
+            <h3 style={{ marginTop: 8 }}>Risk levels</h3>
+            <div className="rg-row">
+              {(Object.keys(policy.riskLevels) as Array<keyof typeof policy.riskLevels>).map((level) => (
+                <span key={level} className="rg-chip">
+                  {RISK_LEVEL_LABEL[level]} ≥ {policy.riskLevels[level]}
+                </span>
+              ))}
+            </div>
+          </div>
+          <div className="rg-card rg-stack rg-stack--tight">
+            <h3>Verdicts (evaluated in order)</h3>
+            <ol style={{ margin: 0, paddingLeft: 18 }} className="rg-stack rg-stack--tight">
+              <li>
+                <strong>{STATUS_LABEL.NO_GO}</strong> — any gate (critical blocker, critical vulnerability, failed production deployment) or score ≥ {policy.thresholds.noGo}.
+              </li>
+              <li>
+                <strong>{STATUS_LABEL.NEEDS_INVESTIGATION}</strong> — work items or dependencies unverified, coverage &lt; {policy.evidence.minCoveragePercent}% or confidence &lt;{' '}
+                {policy.evidence.minConfidenceForGo}%.
+              </li>
+              <li>
+                <strong>{STATUS_LABEL.GO_WITH_CONDITIONS}</strong> — a high-severity finding or score ≥ {policy.thresholds.conditionalGo}.
+              </li>
+              <li>
+                <strong>{STATUS_LABEL.GO}</strong> — otherwise.
+              </li>
+            </ol>
+          </div>
+        </div>
+      </section>
+
+      <section className="rg-card rg-stack rg-stack--tight">
+        <h3>Privacy and permissions</h3>
+        <ul style={{ margin: 0, paddingLeft: 18 }} className="rg-stack rg-stack--tight">
+          <li>Runs entirely on Atlassian Forge. No external servers, no third-party AI services, no outbound egress.</li>
+          <li>Every Jira, Confluence and Teamwork Graph request is made as you, so you only see what you can already access.</li>
+          <li>Live assessments are cached per user. Decisions are stored in Forge storage with aggregate assessment snapshots only.</li>
+          <li>The Rovo agent and MCP tools relay the engine’s results; they never compute or invent scores.</li>
+        </ul>
+      </section>
+
+      <SettingsCard boot={boot} onSaved={onSettingsSaved} />
+    </div>
+  );
+}
+
+function SettingsCard({ boot, onSaved }: { boot: BootstrapResponse; onSaved: (settings: PublicSettings) => void }) {
+  const editable = boot.capabilities.canEditSettings;
+  const [form, setForm] = useState({
+    runbookLabel: boot.settings.runbookLabel,
+    decisionPermission: boot.settings.decisionPermission,
+    conditionalGo: String(boot.settings.thresholds.conditionalGo),
+    noGo: String(boot.settings.thresholds.noGo),
+    staleAfterDays: String(boot.settings.staleAfterDays),
+    minCoveragePercent: String(boot.settings.minCoveragePercent),
+    minConfidenceForGo: String(boot.settings.minConfidenceForGo),
+  });
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<unknown>();
+  const [saved, setSaved] = useState(false);
+
+  const update = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
+    setSaved(false);
+    setForm((f) => ({ ...f, [key]: e.target.value }));
+  };
+
+  const save = async () => {
+    setSaving(true);
+    setError(undefined);
+    try {
+      const result = await api.saveSettings({
+        runbookLabel: form.runbookLabel,
+        decisionPermission: form.decisionPermission,
+        conditionalGo: Number(form.conditionalGo),
+        noGo: Number(form.noGo),
+        staleAfterDays: Number(form.staleAfterDays),
+        minCoveragePercent: Number(form.minCoveragePercent),
+        minConfidenceForGo: Number(form.minConfidenceForGo),
+      });
+      onSaved(result);
+      setSaved(true);
+    } catch (e) {
+      setError(e);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const field = (key: keyof typeof form, label: string, type: 'text' | 'number' = 'number', help?: string) => (
+    <label className="rg-field">
+      <span className="rg-label">{label}</span>
+      <input className="rg-input" type={type} value={form[key]} onChange={update(key)} disabled={!editable || saving} />
+      {help ? <span className="rg-subtlest">{help}</span> : null}
+    </label>
+  );
+
+  return (
+    <section className="rg-card rg-stack" aria-label="Settings">
+      <div className="rg-row rg-row--between">
+        <h3>Policy settings</h3>
+        {!editable ? <span className="rg-lozenge">Read only · Jira admins can edit</span> : null}
+      </div>
+      <div className="rg-grid rg-grid--two">
+        {field('runbookLabel', 'Confluence runbook label', 'text', 'Pages with this label are treated as runbooks.')}
+        <label className="rg-field">
+          <span className="rg-label">Permission required to record decisions</span>
+          <select className="rg-select" value={form.decisionPermission} onChange={update('decisionPermission')} disabled={!editable || saving}>
+            <option value="EDIT_ISSUES">Edit work items</option>
+            <option value="ADMINISTER_PROJECTS">Administer projects</option>
+          </select>
+        </label>
+        {field('conditionalGo', 'Go-with-conditions threshold (score)')}
+        {field('noGo', 'No-Go threshold (score)')}
+        {field('staleAfterDays', 'Runbook freshness (days)')}
+        {field('minCoveragePercent', 'Minimum evidence coverage for Go (%)')}
+        {field('minConfidenceForGo', 'Minimum confidence for Go (%)')}
+      </div>
+      {error ? <ErrorState error={error} /> : null}
+      {editable ? (
+        <div className="rg-row">
+          <button type="button" className="rg-button rg-button--primary" onClick={() => void save()} disabled={saving}>
+            {saving ? <Spinner label="Saving" /> : null} Save settings
+          </button>
+          {saved ? (
+            <span className="rg-row" role="status" style={{ color: 'var(--rg-success)' }}>
+              <CheckCircleIcon size={14} /> Saved. New assessments use the updated policy.
+            </span>
+          ) : null}
+        </div>
+      ) : null}
+    </section>
+  );
+}

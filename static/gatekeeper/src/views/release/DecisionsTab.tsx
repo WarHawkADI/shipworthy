@@ -1,0 +1,189 @@
+import { useState } from 'react';
+import type { Capabilities, DataSourceMode, DecisionRecord, ReleaseAssessment, ReleaseDecisionValue } from '../../types';
+import { api } from '../../lib/api';
+import { formatDateTime, relativeTime } from '../../lib/format';
+import { STATUS_LABEL } from '../../lib/shared';
+import { ErrorState, Spinner } from '../../components/States';
+import { AlertIcon, CheckCircleIcon, HistoryIcon, XCircleIcon } from '../../components/Icons';
+import { Lozenge, VerdictBadge } from '../../components/Visuals';
+
+const MIN_JUSTIFICATION = 10;
+
+function overrides(decision: ReleaseDecisionValue, assessment: ReleaseAssessment): boolean {
+  const s = assessment.readiness.status;
+  return (decision === 'GO' && (s === 'NO_GO' || s === 'NEEDS_INVESTIGATION')) || (decision === 'NO_GO' && s === 'GO');
+}
+
+export function DecisionsTab({
+  mode,
+  assessment,
+  decisions,
+  capabilities,
+  onRecorded,
+}: {
+  mode: DataSourceMode;
+  assessment: ReleaseAssessment;
+  decisions: DecisionRecord[];
+  capabilities: Capabilities;
+  onRecorded: (record: DecisionRecord) => void;
+}) {
+  const [decision, setDecision] = useState<ReleaseDecisionValue | undefined>();
+  const [justification, setJustification] = useState('');
+  const [acknowledged, setAcknowledged] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<unknown>();
+  const [success, setSuccess] = useState<DecisionRecord | undefined>();
+
+  const isOverride = decision ? overrides(decision, assessment) : false;
+  const trimmed = justification.trim();
+  const canSubmit = Boolean(decision) && trimmed.length >= MIN_JUSTIFICATION && (!isOverride || acknowledged) && !saving;
+
+  const submit = async () => {
+    if (!decision) return;
+    setSaving(true);
+    setError(undefined);
+    setSuccess(undefined);
+    try {
+      const record = await api.recordDecision(mode, assessment.release.id, decision, trimmed);
+      onRecorded(record);
+      setSuccess(record);
+      setDecision(undefined);
+      setJustification('');
+      setAcknowledged(false);
+    } catch (e) {
+      setError(e);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="rg-grid rg-grid--two" style={{ alignItems: 'start' }}>
+      <section className="rg-card rg-stack" aria-label="Record a decision">
+        <div>
+          <h3>Record Go/No-Go</h3>
+          <p className="rg-muted rg-small" style={{ marginTop: 4 }}>
+            Decisions are appended to an audit trail with a snapshot of the current assessment. Earlier decisions are never overwritten.
+          </p>
+        </div>
+        {!capabilities.canRecordDecision ? (
+          <div className="rg-banner">
+            <span className="rg-banner__icon">
+              <AlertIcon size={16} />
+            </span>
+            <span>{capabilities.decisionHint ?? 'You do not have permission to record decisions for this project.'}</span>
+          </div>
+        ) : (
+          <>
+            <div className="rg-row rg-small">
+              Engine recommendation: <VerdictBadge status={assessment.readiness.status} /> · risk {assessment.score} · confidence {assessment.confidence.score}%
+            </div>
+            <div className="rg-choice" role="radiogroup" aria-label="Decision">
+              {(['GO', 'NO_GO'] as const).map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  role="radio"
+                  aria-checked={decision === value}
+                  data-value={value}
+                  className="rg-choice__option"
+                  onClick={() => {
+                    setDecision(value);
+                    setAcknowledged(false);
+                  }}
+                >
+                  {value === 'GO' ? <CheckCircleIcon size={18} /> : <XCircleIcon size={18} />}
+                  <span>
+                    <strong>{value === 'GO' ? 'Go' : 'No-Go'}</strong>
+                    <div className="rg-subtlest">{value === 'GO' ? 'Approve deployment' : 'Hold the release'}</div>
+                  </span>
+                </button>
+              ))}
+            </div>
+            <label className="rg-field">
+              <span className="rg-label">Justification (required)</span>
+              <textarea
+                className="rg-textarea"
+                value={justification}
+                maxLength={2000}
+                placeholder="Why is this the right call? Reference the evidence, mitigations or approvals."
+                onChange={(e) => setJustification(e.target.value)}
+              />
+              <span className="rg-subtlest">
+                {trimmed.length < MIN_JUSTIFICATION ? `At least ${MIN_JUSTIFICATION} characters` : `${trimmed.length}/2000`}
+              </span>
+            </label>
+            {isOverride ? (
+              <div className="rg-banner rg-banner--warning" role="alert">
+                <span className="rg-banner__icon">
+                  <AlertIcon size={16} />
+                </span>
+                <div className="rg-stack rg-stack--tight">
+                  <strong>This decision overrides the engine recommendation ({STATUS_LABEL[assessment.readiness.status]}).</strong>
+                  <label className="rg-checkbox">
+                    <input type="checkbox" checked={acknowledged} onChange={(e) => setAcknowledged(e.target.checked)} />I understand the override will be flagged in the audit trail.
+                  </label>
+                </div>
+              </div>
+            ) : null}
+            {error ? <ErrorState error={error} /> : null}
+            {success ? (
+              <div className="rg-banner rg-banner--success" role="status">
+                <span className="rg-banner__icon">
+                  <CheckCircleIcon size={16} />
+                </span>
+                <span>
+                  Recorded <strong>{success.decision === 'GO' ? 'Go' : 'No-Go'}</strong> as audit entry #{success.sequence}.
+                </span>
+              </div>
+            ) : null}
+            <div className="rg-row">
+              <button type="button" className={`rg-button ${decision === 'NO_GO' ? 'rg-button--danger' : 'rg-button--primary'}`} disabled={!canSubmit} onClick={() => void submit()}>
+                {saving ? <Spinner label="Saving" /> : null}
+                {decision ? `Record ${decision === 'GO' ? 'Go' : 'No-Go'}` : 'Record decision'}
+              </button>
+              {mode === 'demo' ? <span className="rg-subtlest">Demo decisions are stored separately from live data.</span> : null}
+            </div>
+          </>
+        )}
+      </section>
+
+      <section className="rg-card rg-stack" aria-label="Decision history">
+        <div className="rg-row">
+          <HistoryIcon size={16} />
+          <h3>Audit trail</h3>
+          <span className="rg-tab__count">{decisions.length}</span>
+        </div>
+        {decisions.length === 0 ? (
+          <p className="rg-muted">No decisions have been recorded for this release yet.</p>
+        ) : (
+          <ol className="rg-timeline">
+            {decisions.map((d) => (
+              <li key={d.id} className="rg-timeline__item">
+                <span className={`rg-timeline__dot rg-timeline__dot--${d.decision}`} aria-hidden="true" />
+                <div className="rg-stack rg-stack--tight">
+                  <div className="rg-row">
+                    <Lozenge tone={d.decision === 'GO' ? 'bold-success' : 'bold-danger'}>{d.decision === 'GO' ? 'Go' : 'No-Go'}</Lozenge>
+                    {d.overridesRecommendation ? <Lozenge tone="warning">Override</Lozenge> : null}
+                    <span className="rg-subtlest">#{d.sequence}</span>
+                  </div>
+                  <span>
+                    <strong>{d.actor.displayName ?? 'Unknown user'}</strong>{' '}
+                    <span className="rg-muted" title={formatDateTime(d.decidedAt)}>
+                      · {relativeTime(d.decidedAt)} · via {d.channel === 'jira-ui' ? 'Jira' : 'Rovo / MCP agent'}
+                    </span>
+                  </span>
+                  <blockquote style={{ margin: 0, paddingLeft: 10, borderLeft: '3px solid var(--rg-border)' }}>{d.justification}</blockquote>
+                  <span className="rg-subtlest">
+                    Assessment at decision: {STATUS_LABEL[d.assessment.status]} · risk {d.assessment.score} · confidence {d.assessment.confidence}% · coverage{' '}
+                    {d.assessment.coveragePercent}%
+                  </span>
+                </div>
+              </li>
+            ))}
+          </ol>
+        )}
+      </section>
+    </div>
+  );
+}

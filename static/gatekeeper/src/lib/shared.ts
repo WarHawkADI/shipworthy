@@ -1,0 +1,4 @@
+/** Pure helpers shared with the backend engine (no I/O, safe to bundle in the browser). */
+export { STATUS_LABEL } from '../../../../src/core/delta';
+export { EVIDENCE_LABELS } from '../../../../src/core/findings';
+export { DEFAULT_POLICY } from '../../../../src/core/policy';

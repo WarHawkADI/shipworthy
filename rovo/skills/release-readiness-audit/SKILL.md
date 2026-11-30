@@ -1,0 +1,41 @@
+---
+name: release-readiness-audit
+description: Audit whether a Jira release (fix version) is ready to deploy using Release Gatekeeper's deterministic risk engine. Use when asked if a release is safe, why it is blocked, which work items or components carry the most risk, what to fix first, what evidence is missing, whether runbooks are fresh, or to record a Go/No-Go decision.
+allowed-tools: list_releases analyze_release_blast_radius get_release_readiness_report check_runbook_freshness record_release_decision get_issue_release_risk
+compatibility: Requires the Release Gatekeeper Forge app installed in Jira. Runbook checks need the app connected to Confluence.
+metadata:
+  author: release-gatekeeper
+  version: "1.0.0"
+---
+
+# Release readiness audit
+
+Use this skill to run a structured, evidence-based release readiness audit. All scores and verdicts come from the Release Gatekeeper tools. Never calculate, estimate or adjust a score yourself.
+
+## Workflow
+
+1. **Identify the release.**
+   - If the user names a release (for example `v2.4.0`) and project, use them.
+   - If the project or release is unclear, call `list_releases` and ask the user to pick one.
+   - Use `dataSource: "demo"` only when the user refers to the demo workspace (project `PAY`, "Payments Platform demo").
+2. **Get the assessment.**
+   - Default: `get_release_readiness_report` (reuses evidence collected in the last 15 minutes).
+   - If the user asks for a fresh check, or asks about blast radius, affected components or issue ranking: `analyze_release_blast_radius`.
+3. **Explain the verdict.** Follow [references/answer-templates.md](references/answer-templates.md).
+4. **Dig deeper on request.**
+   - Runbooks and operational readiness: `check_runbook_freshness` (optionally with `component`).
+   - One work item: `get_issue_release_risk`.
+5. **Record a decision only when explicitly asked.** Confirm the exact decision (`GO` or `NO_GO`) and the user's justification, then call `record_release_decision`. If the result has `overridesRecommendation: true`, tell the user the override is flagged in the audit trail.
+
+## Interpretation rules
+
+- Missing, partial or not-configured evidence means **unverified**, never "passed". See [references/scoring-model.md](references/scoring-model.md).
+- A release can have a low score and still be **Needs investigation** when evidence is insufficient.
+- Results labelled `DEMO DATA` come from a synthetic workspace; say so.
+- If a tool returns `ok: false`, relay the message and hint; do not answer from memory.
+
+## Reference files
+
+- [references/scoring-model.md](references/scoring-model.md) — how scores, gates, confidence and coverage work.
+- [references/answer-templates.md](references/answer-templates.md) — answer formats for common questions.
+- [references/tools.md](references/tools.md) — tool inputs and outputs.

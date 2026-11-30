@@ -1,0 +1,25 @@
+# Dependencies & tooling
+node_modules/
+.tools/
+
+# Build output
+static/gatekeeper/build/
+coverage/
+*.tsbuildinfo
+
+# Forge
+.forge/
+forge-tunnel*.log
+
+# Environment & secrets (never commit credentials)
+.env
+.env.*
+!.env.example
+
+# OS / editor
+.DS_Store
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.log
+.preview-build/
