@@ -27,7 +27,7 @@ Use this skill to run a structured, evidence-based release readiness audit. All 
    - One work item: `get_issue_release_risk`.
    - What to fix to reach Go: use `pathToGo` and `remediationPlan[].projectedAfter` from the report. They give the projected score and verdict after each step.
    - "What if we fix X and Y?": call `simulate_release_fixes` with `fixes` set to finding ids (`blockers[].id`, `topRisks[].id`, `remediationPlan[].fixes`), work item keys, CVE ids or component names. Report `current` → `projected` exactly. Say that it is a projection with today's evidence, and mention any `unmatched` references.
-   - A summary to share in Confluence, a Jira comment or Slack: return `shareableBrief` from `get_release_readiness_report` verbatim.
+   - A summary to share in a Confluence page, a Jira comment or a pull request: return `shareableBrief` from `get_release_readiness_report` verbatim.
 5. **Record a decision only when explicitly asked.** Confirm the exact decision (`GO` or `NO_GO`) and the user's justification, then call `record_release_decision`. If the result has `overridesRecommendation: true`, tell the user the override is flagged in the audit trail.
 
 ## Interpretation rules

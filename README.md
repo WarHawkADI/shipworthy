@@ -24,12 +24,12 @@ Taken from the built-in demo workspace in the local preview, which runs the same
 | **Release detail** | Gauge, verdict and reasons, confidence, coverage, freshness, risk trend, "what changed" delta, key signals. Tabs: **Findings** (confirmed blockers / potential risks / evidence gaps), **Blast radius**, **Remediation plan**, **Evidence** (coverage per source plus every work item, link, PR, deployment, build, vulnerability, component and runbook), **Score breakdown**, **Decisions** |
 | **Blast-radius map** | An interactive map of the release: impacted components (coloured by health), work items (sized by their share of the risk, outlined by their worst finding) and open blockers reaching in from outside the release. Keyboard accessible; select a work item to see its risk |
 | **Path to Go and what-if** | Each remediation step shows the projected score and verdict once it and all earlier steps are done, for example "steps 1–3 reach Go with conditions, steps 1–5 reach Go". Tick any steps for a live what-if, computed by the same engine with today's evidence. Caps are respected because every step is re-scored |
-| **Shareable brief** | **Copy brief** puts a Markdown summary on the clipboard: verdict, score, blockers, path to Go, next steps with owners and projected scores, and the latest decision. Paste it into Confluence, a Jira comment or Slack. It is built from the assessment by the engine, so it says exactly what the page says |
+| **Shareable brief** | **Copy brief** puts a Markdown summary on the clipboard: verdict, score, blockers, path to Go, next steps with owners and projected scores, and the latest decision, judged against the assessment it was made on. Paste it into a Confluence page, a Jira comment or a pull request; their editors render the Markdown. The engine builds it from the assessment on screen, so it says exactly what the page says. Titles, names and justifications are escaped, so pasted text cannot carry links or images from third-party data |
 | **Explainable findings** | Each finding states what was discovered, why it matters, which entities are affected and the next step, with provenance and points |
 | **Issue panel** | A work item's contribution to its release's risk (points, share, rank), its findings, blocking relationships, components and linked PRs, deployments, builds and vulnerabilities |
 | **Deterministic scoring** | Explicit weights, severity multipliers, per-category caps, gates, cross-source de-duplication, confidence, evidence coverage and freshness. Missing data is never treated as safe |
 | **Go/No-Go audit** | Record Go or No-Go with a justification. Entries are append-only, keep the actor, time, channel (Jira or agent) and assessment snapshot, and flag overrides of the recommendation |
-| **Rovo** | *Release Gatekeeper* agent plus the `release-readiness-audit` skill, backed by seven deterministic actions, including a what-if simulator. Asked for something to share, the agent returns the same brief as **Copy brief** |
+| **Rovo** | *Release Gatekeeper* agent plus the `release-readiness-audit` skill, backed by seven deterministic actions, including a what-if simulator. Asked for something to share, the agent returns a brief in the same format as **Copy brief**, built by the same code |
 | **MCP** | `rovo:mcp` server exposing `analyze_release_blast_radius`, `get_release_readiness_report`, `simulate_release_fixes`, `check_runbook_freshness`, `record_release_decision`, `list_releases`, `get_issue_release_risk` |
 | **Built for production** | Per-request time budget keeps every request inside Forge limits; slow or rate-limited sources degrade to partial evidence instead of failing. Versioned storage splits very large assessments across values. WCAG checks with axe-core, and CI on every push |
 | **Demo workspace** | A synthetic, clearly labelled Payments Platform project: v2.4.0 is **No-Go**, v2.5.0 is **Go**. Includes one-click simulated remediation and reset |
@@ -62,7 +62,7 @@ Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · Decisions: [docs/TECHNI
 
 ```bash
 npm install
-npm run verify          # typecheck, lint, 200 tests, security scan, UI build, manifest validation, Forge bundle check
+npm run verify          # typecheck, lint, 206 tests, security scan, UI build, manifest validation, Forge bundle check
 ```
 
 ### Deploy
@@ -119,7 +119,7 @@ test/               backend tests; UI tests live next to the UI source
 
 ## Testing
 
-200 automated tests, run in CI on every push ([.github/workflows/ci.yml](.github/workflows/ci.yml)):
+206 automated tests, run in CI on every push ([.github/workflows/ci.yml](.github/workflows/ci.yml)):
 
 * **Scoring scenarios**: critical vulnerability, blocking issues, multiple risks with caps and clamping, missing evidence, healthy release, remediation with delta, determinism under input reordering, cross-source de-duplication, time-based confidence decay.
 * **Unit tests**: confidence, coverage, recommendations (counterfactual impact with caps), path-to-Go and what-if projections (caps across steps, evidence gaps), the readiness brief, normalisation, hashing.

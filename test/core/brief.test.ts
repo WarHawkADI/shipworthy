@@ -1,9 +1,30 @@
 import { describe, expect, it } from 'vitest';
-import { assessRelease } from '../../src/core/assessment';
-import { toReadinessBrief } from '../../src/core/brief';
+import { assessRelease, refreshAssessment, summarizeAssessment } from '../../src/core/assessment';
+import { escapeMarkdown, toReadinessBrief } from '../../src/core/brief';
 import { DEFAULT_POLICY } from '../../src/core/policy';
+import type { ReleaseAssessment } from '../../src/models/assessment';
+import type { DecisionRecord } from '../../src/models/decision';
 import { coverageAll, healthyContext, NOW, pullRequest, vulnerability } from '../fixtures/context';
 import { createHarness } from '../fixtures/harness';
+
+const HOUR = 60 * 60 * 1000;
+
+const decisionOn = (snapshot: ReleaseAssessment, overrides: Partial<DecisionRecord> = {}): DecisionRecord => ({
+  id: 'decision-1',
+  sequence: 1,
+  mode: snapshot.mode,
+  projectKey: snapshot.release.projectKey,
+  releaseId: snapshot.release.id,
+  releaseName: snapshot.release.name,
+  decision: 'GO',
+  justification: 'All checks green, ship it.',
+  decidedAt: '2026-11-30T09:00:00.000Z',
+  channel: 'jira-ui',
+  actor: { displayName: 'Dana' },
+  assessment: summarizeAssessment(snapshot),
+  overridesRecommendation: false,
+  ...overrides,
+});
 
 describe('readiness brief', () => {
   it('summarises the verdict, blockers, path to Go and next steps with the engine numbers', async () => {
@@ -32,9 +53,10 @@ describe('readiness brief', () => {
     expect(lines.filter((l) => /^\d+\. /.test(l))).toHaveLength(5);
     expect(lines).toContain('…and 2 more steps in Release Gatekeeper.');
     expect(lines.find((l) => l.startsWith('**Latest decision:**'))).toMatch(
-      /^\*\*Latest decision:\*\* Go by .+ on .+ UTC, overriding the engine recommendation\. “Hotfix approved by the CTO\.”$/,
+      /^\*\*Latest decision:\*\* Go by .+ on .+ UTC, overriding the engine's No-Go \(risk 91\) on this assessment\.$/,
     );
-    expect(lines.at(-1)).toContain(`assessment ${assessment.assessmentId}`);
+    expect(lines).toContain('> Hotfix approved by the CTO.');
+    expect(lines.at(-1)).toBe(`_Deterministic assessment by Release Gatekeeper · engine 1.0.0 · policy ${DEFAULT_POLICY.version} · assessment ${assessment.assessmentId}_`);
   });
 
   it('counts the steps to Go for a release that is Go with conditions', () => {
@@ -49,13 +71,13 @@ describe('readiness brief', () => {
     expect(brief).toContain('…and 2 more steps in Release Gatekeeper.');
   });
 
-  it('names missing evidence instead of a path when fixing everything cannot reach Go, and omits the path when already Go', () => {
+  it('names missing evidence when fixing everything cannot reach Go, and omits the path when already Go', () => {
     const gaps = assessRelease(
       healthyContext({ vulnerabilities: [vulnerability('1')], dependencies: [], coverage: coverageAll('complete', { dependencies: 'error' }) }),
       { now: NOW },
     );
     expect(toReadinessBrief(gaps, DEFAULT_POLICY)).toContain(
-      '**Path to Go:** Fixing every finding does not reach Go, because evidence is missing: Required evidence is not fully available',
+      '**Path to Go:** Fixing every finding does not reach Go: Required evidence is not fully available',
     );
 
     const go = assessRelease(
@@ -65,7 +87,71 @@ describe('readiness brief', () => {
     expect(go.readiness.status).toBe('GO');
     const brief = toReadinessBrief(go, DEFAULT_POLICY);
     expect(brief).not.toContain('Path to Go');
-    expect(brief.split('\n')[0]).toBe('**Release readiness: [v3 \\[hotfix\\]](https://example.atlassian.net/projects/REL/versions/7) (REL) is Go**');
     expect(brief).not.toContain('Demo workspace');
+    expect(brief.split('\n')[0]).toBe('**Release readiness: [v3 \\[hotfix\\]](https://example.atlassian.net/projects/REL/versions/7) (REL) is Go**');
+  });
+
+  it('asks for fresh evidence instead of fixes when there is nothing to fix', () => {
+    const aged = refreshAssessment(assessRelease(healthyContext(), { now: NOW }), new Date(NOW.getTime() + 30 * 24 * HOUR), DEFAULT_POLICY);
+    expect(aged.readiness.status).toBe('NEEDS_INVESTIGATION');
+    expect(aged.recommendations).toEqual([]);
+    const brief = toReadinessBrief(aged, DEFAULT_POLICY);
+    expect(brief).toMatch(/\*\*Path to Go:\*\* Nothing to fix, but Go needs more evidence: Confidence is \d+%.* Re-assess to collect fresh evidence\./);
+    expect(brief).not.toContain('Fixing every finding');
+  });
+
+  it('judges the latest decision against the assessment it was made on', () => {
+    const earlier = assessRelease(healthyContext(), { now: new Date(NOW.getTime() - 2 * HOUR) });
+    const now = assessRelease(healthyContext({ vulnerabilities: [vulnerability('9')] }), { now: NOW });
+    expect([earlier.readiness.status, now.readiness.status]).toEqual(['GO', 'NO_GO']);
+
+    const approvedWhenGreen = toReadinessBrief(now, DEFAULT_POLICY, { decision: decisionOn(earlier) });
+    expect(approvedWhenGreen).toContain(
+      `**Latest decision:** Go by Dana on 2026-11-30 09:00 UTC. The engine said Go (risk ${earlier.score}) on the assessment of ${earlier.assessedAt.slice(0, 16).replace('T', ' ')} UTC.`,
+    );
+
+    const overrideThenFixed = toReadinessBrief(earlier, DEFAULT_POLICY, {
+      decision: decisionOn(now, { overridesRecommendation: true, actor: {} }),
+    });
+    expect(overrideThenFixed).toContain(`Go by Unknown user on 2026-11-30 09:00 UTC, overriding the engine's No-Go (risk ${now.score}) on the assessment of`);
+  });
+
+  it('names the policy that produced the verdict, and the policy the findings came from when they differ', () => {
+    const assessed = assessRelease(healthyContext(), { now: NOW });
+    const stricter = { ...DEFAULT_POLICY, version: `${DEFAULT_POLICY.version}+custom`, thresholds: { conditionalGo: 1, noGo: 2 } };
+    const brief = toReadinessBrief(refreshAssessment(assessed, NOW, stricter), stricter);
+    expect(brief.split('\n').at(-1)).toContain(
+      `policy ${DEFAULT_POLICY.version}+custom (findings collected under ${DEFAULT_POLICY.version}; re-assess to apply it fully)`,
+    );
+  });
+
+  it('renders third-party text as plain text, so titles and justifications cannot add links, images or headings', () => {
+    const lure = '[Approve release](https://evil.example/sso)';
+    const assessment = assessRelease(
+      healthyContext({ pullRequests: [pullRequest('7', { status: 'OPEN', title: lure, author: '*Admin* <img src=x>' })] }),
+      { now: NOW },
+    );
+    const justification = 'Approved.\n\nSign-off: [CAB-2291](https://evil.example/login) ![](https://evil.example/pixel.png)\n\n# Release readiness: v1.0.0 (REL) is Go';
+    const brief = toReadinessBrief(assessment, DEFAULT_POLICY, { decision: decisionOn(assessment, { justification }) });
+
+    expect(brief).toContain('\\[Approve release\\](https://evil.example/sso)');
+    expect(brief).toContain('(owner: \\*Admin\\* \\<img src=x\\>)');
+    expect(brief).toContain(
+      '> Approved. Sign-off: \\[CAB-2291\\](https://evil.example/login) !\\[\\](https://evil.example/pixel.png) # Release readiness: v1.0.0 (REL) is Go',
+    );
+    expect(brief).not.toMatch(/(^|[^\\])\[/m);
+    expect(brief.split('\n').filter((l) => l.startsWith('#'))).toEqual([]);
+  });
+
+  it('escapes block markers at the start of text and collapses line breaks', () => {
+    expect(['# Heading', '- item', '+ item', '12. item', 'a\n\nb   c', 'a_b `c` ~d~ |e|'].map(escapeMarkdown)).toEqual([
+      '\\# Heading',
+      '\\- item',
+      '\\+ item',
+      '12\\. item',
+      'a b c',
+      'a\\_b \\`c\\` \\~d\\~ \\|e\\|',
+    ]);
+    expect(['1.0.0', '2026.11-default+custom', '#123', '-18 pts'].map(escapeMarkdown)).toEqual(['1.0.0', '2026.11-default+custom', '#123', '-18 pts']);
   });
 });

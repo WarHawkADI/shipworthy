@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { toBlastRadiusPayload } from '../../src/core/agent-views';
-import { assessRelease } from '../../src/core/assessment';
+import { assessRelease, refreshAssessment } from '../../src/core/assessment';
 import { buildIssueRiskView } from '../../src/core/issue-risk';
 import { DEFAULT_POLICY } from '../../src/core/policy';
 import { toAgentPayload } from '../../src/core/report';
@@ -121,6 +121,14 @@ describe('what-if projections', () => {
     const note = toAgentPayload(a, DEFAULT_POLICY).pathToGo.note;
     expect(note).toContain('Required evidence is not fully available');
     expect(note).not.toContain('CVE-2026-1');
+  });
+
+  it('asks the agent for fresh evidence rather than fixes when there is nothing to fix', () => {
+    const aged = refreshAssessment(assessRelease(healthyContext(), { now: NOW }), new Date(NOW.getTime() + 30 * 24 * 60 * 60 * 1000), DEFAULT_POLICY);
+    expect([aged.readiness.status, aged.recommendations.length]).toEqual(['NEEDS_INVESTIGATION', 0]);
+    expect(toAgentPayload(aged, DEFAULT_POLICY).pathToGo.note).toMatch(
+      /^There is nothing to fix, but Go needs more evidence: Confidence is \d+%.* Re-assess to collect fresh evidence\.$/,
+    );
   });
 
   it('matches raw references before treating "rec-" as a plan step prefix', () => {

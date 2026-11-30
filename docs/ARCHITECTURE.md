@@ -53,7 +53,7 @@ flowchart LR
 
 Every invocation has a time budget below the Forge limit: 20 s for UI resolvers and 45 s for Rovo/MCP actions. Teamwork Graph lookups run in work-item priority order and stop starting when the budget is nearly used. Retries never sleep past it. Skipped lookups appear as *partial* or *unavailable* coverage instead of a failed request.
 
-The readiness brief (`src/core/brief.ts`) is another pure view of the same assessment. The UI builds it in the browser and writes it to the clipboard; the Custom UI iframe allows `clipboard-write`. When the clipboard is blocked, the brief is shown, selected, for manual copying.
+The readiness brief (`src/core/brief.ts`) is another pure view of the same assessment. The UI builds it in the browser and writes it to the clipboard; the Custom UI iframe allows `clipboard-write`. When the clipboard is blocked, the brief is shown, selected, for manual copying. Text the engine did not write (work item, pull request and runbook titles, names, justifications) is escaped and kept on one line, so a pasted brief cannot gain links, images or headings from third-party data. The latest decision is described against the assessment it was made on, and the footer names the policy that produced the verdict. `get_release_readiness_report` returns the same brief as `shareableBrief` for the assessment that action used, which can be newer than the one open in Jira.
 
 The result is cached per viewer for live data (permission-filtered evidence is never shared between users) and shared for the synthetic demo.
 

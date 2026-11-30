@@ -31,7 +31,7 @@ function PathSummary({ assessment, path, onSelect }: { assessment: ReleaseAssess
   const toConditional = path.stepsToGoWithConditions;
   const toGo = path.stepsToGo;
   const notReached = path.evidenceGaps.length
-    ? 'Fixing every finding does not reach Go, because evidence is missing:'
+    ? 'Fixing every finding does not reach Go:'
     : `Completing all ${assessment.recommendations.length} plan steps is not projected to reach Go.`;
 
   let message: React.ReactNode;
@@ -158,7 +158,17 @@ export function RemediationTab({
   );
 
   if (recs.length === 0) {
-    return <EmptyState icon={<CheckCircleIcon size={32} />} title="Nothing to remediate" description="No findings require action for this release." />;
+    return (
+      <EmptyState
+        icon={<CheckCircleIcon size={32} />}
+        title="Nothing to remediate"
+        description={
+          assessment.readiness.status === 'GO'
+            ? 'No findings require action for this release.'
+            : 'No findings require action, but the release is not Go yet because evidence is missing or out of date. See the reasons above, then re-assess.'
+        }
+      />
+    );
   }
   const max = Math.max(...recs.map((r) => r.expectedScoreReduction), 1);
   const findingByFingerprint = new Map(assessment.findings.map((f) => [f.fingerprint, f]));

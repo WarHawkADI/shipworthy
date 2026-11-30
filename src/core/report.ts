@@ -13,9 +13,13 @@ const MAX_PLAN_STEPS = 20;
 function pathNote(assessment: ReleaseAssessment, path: PathToGo, listed: number): string {
   const assumption = 'Projections are computed by the same engine and assume evidence coverage stays as it is today.';
   if (assessment.readiness.status === 'GO') return 'The release is already Go.';
-  if (path.evidenceGaps.length > 0) {
-    return `Fixing every finding still leaves the release in Needs investigation because evidence is missing: ${path.evidenceGaps.join(' ')} ${assumption}`;
+  const gaps = path.evidenceGaps.join(' ');
+  if (assessment.recommendations.length === 0) {
+    return gaps
+      ? `There is nothing to fix, but Go needs more evidence: ${gaps} Re-assess to collect fresh evidence.`
+      : 'There are no plan steps for this release; the verdict reasons explain what is needed.';
   }
+  if (gaps) return `Fixing every finding still leaves the release in Needs investigation: ${gaps} ${assumption}`;
   if (path.stepsToGo === null) return `Completing all ${assessment.recommendations.length} plan steps is not projected to reach Go. ${assumption}`;
   const unlisted = path.stepsToGo > listed ? ` Only the first ${listed} steps are listed in remediationPlan.` : '';
   return `Counts follow the remediation plan order.${unlisted} ${assumption}`;

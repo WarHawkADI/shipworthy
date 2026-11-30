@@ -180,7 +180,7 @@ describe('Release Gatekeeper UI', () => {
     expect(within(whatIf).getAllByText('No-Go')).toHaveLength(2);
   });
 
-  it('copies a Markdown readiness brief, and shows it for manual copying when the clipboard is blocked', async () => {
+  it('copies a Markdown readiness brief, and shows the current brief for manual copying when the clipboard is blocked', async () => {
     const user = await openDemoDashboard();
     await user.click(screen.getByRole('button', { name: 'Investigate v2.4.0' }));
     await screen.findByRole('heading', { name: /No-Go:/ });
@@ -191,11 +191,28 @@ describe('Release Gatekeeper UI', () => {
     expect(brief).toContain('**Release readiness: v2.4.0 (PAY) is No-Go**');
     expect(brief).toContain('**Path to Go:** Steps 1–3 reach Go with conditions (projected risk 23); steps 1–5 reach Go (projected risk 5).');
 
-    vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValueOnce(new DOMException('Write permission denied', 'NotAllowedError'));
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new DOMException('Write permission denied', 'NotAllowedError'));
     await user.click(screen.getByRole('button', { name: 'Copied' }));
     const manual = await screen.findByRole('textbox', { name: 'Readiness brief in Markdown' });
     expect(manual).toHaveValue(brief);
-    expect(manual).toHaveFocus();
+    await waitFor(() => expect(manual).toHaveFocus());
+    expect(screen.queryByRole('button', { name: 'Copied' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Copy brief' }));
+    await waitFor(() => expect(manual).toHaveFocus());
+
+    await user.click(screen.getByRole('tab', { name: /Decisions/ }));
+    await user.click(screen.getByRole('radio', { name: /No-Go Hold the release/ }));
+    await user.type(screen.getByRole('textbox', { name: /Justification/ }), 'Critical CVE still open.');
+    await user.click(screen.getByRole('button', { name: 'Record No-Go' }));
+    await waitFor(() =>
+      expect((manual as HTMLTextAreaElement).value).toContain(
+        "**Latest decision:** No-Go by Alex Release-Manager on",
+      ),
+    );
+    expect((manual as HTMLTextAreaElement).value).toContain('The engine said No-Go (risk 91) on this assessment.');
+    expect((manual as HTMLTextAreaElement).value).toContain('> Critical CVE still open.');
+    writeText.mockRestore();
   });
 
   it('draws the blast radius map with keyboard-accessible work items and blockers', async () => {
@@ -297,7 +314,7 @@ describe('Path to Go summary', () => {
     render(<RemediationTab assessment={assessment} policy={DEFAULT_POLICY} />);
 
     const path = screen.getByRole('region', { name: 'Path to Go' });
-    expect(path).toHaveTextContent(/Fixing every finding does not reach Go, because evidence is missing/);
+    expect(path).toHaveTextContent(/Fixing every finding does not reach Go:/);
     expect(within(path).getByRole('listitem')).toHaveTextContent(/dependenc/i);
     expect(within(path).queryByRole('button')).not.toBeInTheDocument();
   });

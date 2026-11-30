@@ -28,7 +28,7 @@ Every release meeting asks the same question: *is this safe to ship?* The answer
 - A **remediation plan** ranked by the exact score reduction each fix produces, with a **path to Go**: the projected score and verdict after each step (for example, "steps 1–3 reach Go with conditions, steps 1–5 reach Go").
 - A **what-if simulator**: tick any fixes, or ask Rovo "what if we fix PAY-231 and the CVE?". The same engine re-scores the release, with no LLM arithmetic.
 - An interactive **blast-radius map**: the release at the centre, impacted components coloured by health, work items sized by their share of the risk, and open blockers reaching in from outside the release.
-- A one-click **readiness brief**: a Markdown summary of the verdict, blockers, path to Go and next steps with owners, ready to paste into Confluence, a Jira comment or Slack. The engine builds it, so it matches the page exactly.
+- A one-click **readiness brief**: a Markdown summary of the verdict, blockers, path to Go and next steps with owners, ready to paste into a Confluence page, a Jira comment or a pull request. The engine builds it from the assessment on screen, so it states exactly what the page states.
 - An **issue-level view** showing how much each work item contributes to its release's risk, in a Jira issue panel.
 - An **append-only Go/No-Go audit trail** with justification and an assessment snapshot.
 
@@ -49,7 +49,7 @@ The scores in all three are identical because they all call the same determinist
 - A **pure scoring engine** with weights, severity multipliers, per-category caps, gates, de-duplication across sources, confidence and evidence coverage, counterfactual remediation impact, cumulative path-to-Go projections, what-if scenarios and finding-level deltas.
 - **Production hardening**: a per-request time budget keeps every request inside Forge's 25 s (UI) and 55 s (agent) limits by degrading to partial evidence. Versioned storage splits very large assessments across KVS values. Issue views rebuild open risks from findings when stored evidence lists are trimmed.
 - **React 19 Custom UI** with Atlassian design tokens (light and dark), accessible tabs, a hand-built SVG blast-radius map (no chart libraries), loading/empty/error states, and a browser preview harness that runs the real engine. Automated axe-core checks cover WCAG 2.1 AA.
-- **200 automated tests** cover the scoring scenarios, projections, adapters, time budget, storage, resolvers, actions, security, UI and accessibility, and run in CI. Manifest validation and bundling run offline with Atlassian's own tooling.
+- **206 automated tests** cover the scoring scenarios, projections, adapters, time budget, storage, resolvers, actions, security, UI and accessibility, and run in CI. Manifest validation and bundling run offline with Atlassian's own tooling.
 
 ### Challenges
 - **Missing data must never look safe.** Release tools usually pass a release when an integration is disconnected. We separated "nothing linked" from "couldn't check". Both lower confidence, and too little evidence forces *Needs investigation* even when the score is low.

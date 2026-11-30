@@ -131,7 +131,9 @@ export function BreakdownTab({ assessment, policy }: { assessment: ReleaseAssess
           ))}
           <div className="rg-divider" />
           <div className="rg-subtlest">
-            Reproducibility: engine {assessment.engineVersion} · policy {assessment.policyVersion} · evidence digest{' '}
+            Reproducibility: engine {assessment.engineVersion} · policy {policy.version}
+            {assessment.policyVersion !== policy.version ? ` (findings collected under ${assessment.policyVersion}; re-assess to apply it fully)` : ''} · evidence
+            digest{' '}
             <code>{assessment.inputDigest}</code>
           </div>
           <div className="rg-subtlest">

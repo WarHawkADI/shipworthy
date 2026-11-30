@@ -1,5 +1,5 @@
 import { showFlag } from '@forge/bridge';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { AssessmentResponse, BootstrapResponse, DataSourceMode, DecisionRecord } from '../types';
 import { api } from '../lib/api';
 import { formatDate, releaseDueText } from '../lib/format';
@@ -39,8 +39,8 @@ export function ReleaseDetail({ boot, mode, releaseId, onBack, onDemoStateChange
   const [busyPatchId, setBusyPatchId] = useState<string | undefined>();
   const [actionError, setActionError] = useState<unknown>();
   const [copied, setCopied] = useState(false);
-  /** Set only when the clipboard is unavailable, so the brief can be copied by hand. */
-  const [manualBrief, setManualBrief] = useState<string | undefined>();
+  /** Counts clipboard failures. While above zero the brief is shown for copying by hand; each failure selects it again. */
+  const [manualCopyRequest, setManualCopyRequest] = useState(0);
   const manualBriefRef = useRef<HTMLTextAreaElement>(null);
 
   const state = useAsync<AssessmentResponse>(async () => {
@@ -49,11 +49,13 @@ export function ReleaseDetail({ boot, mode, releaseId, onBack, onDemoStateChange
   }, [mode, releaseId]);
 
   const data = state.data;
+  // Built from what is on screen, so it stays current after a decision, a re-assessment or a simulated fix.
+  const brief = useMemo(() => (data ? toReadinessBrief(data.assessment, data.policy, { decision: data.decisions[0] }) : undefined), [data]);
 
   useEffect(() => {
     setTab('findings');
     setCopied(false);
-    setManualBrief(undefined);
+    setManualCopyRequest(0);
   }, [releaseId]);
 
   useEffect(() => {
@@ -63,20 +65,21 @@ export function ReleaseDetail({ boot, mode, releaseId, onBack, onDemoStateChange
   }, [copied]);
 
   useEffect(() => {
+    if (manualCopyRequest === 0) return;
     manualBriefRef.current?.focus();
     manualBriefRef.current?.select();
-  }, [manualBrief]);
+  }, [manualCopyRequest]);
 
   const copyBrief = async () => {
-    if (!data) return;
-    const text = toReadinessBrief(data.assessment, data.policy, { decision: data.decisions[0] });
+    if (!brief) return;
     try {
-      await navigator.clipboard.writeText(text);
-      setManualBrief(undefined);
+      await navigator.clipboard.writeText(brief);
+      setManualCopyRequest(0);
       setCopied(true);
-      notify('Readiness brief copied', 'Paste it into Slack, Confluence or a Jira comment.');
+      notify('Readiness brief copied', 'Paste it into a Confluence page, a Jira comment or a pull request.');
     } catch {
-      setManualBrief(text);
+      setCopied(false);
+      setManualCopyRequest((count) => count + 1);
     }
   };
 
@@ -117,7 +120,12 @@ export function ReleaseDetail({ boot, mode, releaseId, onBack, onDemoStateChange
 
   const onRecorded = (record: DecisionRecord) => {
     if (!data) return;
-    state.setData({ ...data, decisions: [record, ...data.decisions] });
+    if (record.assessment.assessmentId === data.assessment.assessmentId) {
+      state.setData({ ...data, decisions: [record, ...data.decisions] });
+    } else {
+      // The server collected fresh evidence before recording, so show the assessment the decision was based on.
+      void state.reload();
+    }
     notify(`Recorded ${record.decision === 'GO' ? 'Go' : 'No-Go'} for ${record.releaseName}`, record.overridesRecommendation ? 'Flagged as an override of the engine recommendation.' : undefined);
   };
 
@@ -151,7 +159,7 @@ export function ReleaseDetail({ boot, mode, releaseId, onBack, onDemoStateChange
               className="rg-button"
               onClick={() => void copyBrief()}
               disabled={!data}
-              title="Copy a Markdown summary of the verdict, blockers and path to Go for Slack, Confluence or a Jira comment"
+              title="Copy a Markdown summary of the verdict, blockers and path to Go for a Confluence page, a Jira comment or a pull request"
             >
               {copied ? <CheckCircleIcon size={14} /> : <CopyIcon size={14} />}
               {copied ? 'Copied' : 'Copy brief'}
@@ -170,16 +178,16 @@ export function ReleaseDetail({ boot, mode, releaseId, onBack, onDemoStateChange
         </div>
       </div>
 
-      {manualBrief ? (
+      {manualCopyRequest > 0 && brief ? (
         <section className="rg-card rg-stack rg-stack--tight" aria-label="Readiness brief">
           <div className="rg-row">
             <strong className="rg-grow">Readiness brief</strong>
-            <button type="button" className="rg-button rg-button--subtle rg-button--small" onClick={() => setManualBrief(undefined)}>
+            <button type="button" className="rg-button rg-button--subtle rg-button--small" onClick={() => setManualCopyRequest(0)}>
               Close
             </button>
           </div>
-          <span className="rg-muted rg-small">The clipboard is not available here. The text is selected: press Ctrl+C or ⌘C to copy it.</span>
-          <textarea ref={manualBriefRef} className="rg-textarea" readOnly rows={14} value={manualBrief} aria-label="Readiness brief in Markdown" />
+          <span className="rg-muted rg-small">The clipboard is not available here. Copy the brief below with Ctrl+C or ⌘C.</span>
+          <textarea ref={manualBriefRef} className="rg-textarea" readOnly rows={14} value={brief} aria-label="Readiness brief in Markdown" />
         </section>
       ) : null}
 
