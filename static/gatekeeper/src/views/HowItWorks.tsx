@@ -41,26 +41,26 @@ export function HowItWorks({ boot, onBack, onSettingsSaved }: { boot: BootstrapR
 
       <section className="rg-grid rg-grid--two">
         <div className="rg-card rg-stack rg-stack--tight">
-          <h3>1. Connected engineering context</h3>
+          <h2 className="rg-heading-3">1. Connected engineering context</h2>
           <p className="rg-muted">Evidence is discovered from the tools your team already uses, with your own permissions. No checklists to maintain.</p>
         </div>
         <div className="rg-card rg-stack rg-stack--tight">
-          <h3>2. Deterministic, explainable risk</h3>
+          <h2 className="rg-heading-3">2. Deterministic, explainable risk</h2>
           <p className="rg-muted">Explicit weights, caps and gates produce the same score for the same evidence. Every finding explains what, why, where and what next.</p>
         </div>
         <div className="rg-card rg-stack rg-stack--tight">
-          <h3>3. Missing data is never “safe”</h3>
+          <h2 className="rg-heading-3">3. Missing data is never “safe”</h2>
           <p className="rg-muted">Unavailable or unlinked evidence lowers confidence. With too little evidence the verdict is “Needs investigation”, even when the score is low.</p>
         </div>
         <div className="rg-card rg-stack rg-stack--tight">
-          <h3>4. Ask anywhere, decide with an audit trail</h3>
+          <h2 className="rg-heading-3">4. Ask anywhere, decide with an audit trail</h2>
           <p className="rg-muted">Ask the Rovo agent “Is v2.4.0 safe to deploy?” or call the MCP tools from Claude Code or Cursor. Go/No-Go decisions are append-only.</p>
         </div>
       </section>
 
       <section className="rg-card rg-card--flush">
         <div style={{ padding: '16px 20px 0' }}>
-          <h3>Evidence sources</h3>
+          <h2 className="rg-heading-3">Evidence sources</h2>
         </div>
         <div className="rg-table-wrap">
           <table className="rg-table">
@@ -91,7 +91,7 @@ export function HowItWorks({ boot, onBack, onSettingsSaved }: { boot: BootstrapR
       <section className="rg-grid rg-grid--two" style={{ alignItems: 'start' }}>
         <div className="rg-card rg-card--flush">
           <div style={{ padding: '16px 20px 0' }}>
-            <h3>Scoring policy</h3>
+            <h2 className="rg-heading-3">Scoring policy</h2>
             <p className="rg-muted rg-small">Points = weight × severity multiplier, capped per category, clamped to 100. Policy {policy.version}.</p>
           </div>
           <table className="rg-table rg-table--compact">
@@ -115,7 +115,7 @@ export function HowItWorks({ boot, onBack, onSettingsSaved }: { boot: BootstrapR
         </div>
         <div className="rg-stack">
           <div className="rg-card rg-stack rg-stack--tight">
-            <h3>Severity multipliers</h3>
+            <h2 className="rg-heading-3">Severity multipliers</h2>
             <div className="rg-row">
               {SEVERITIES.map((s) => (
                 <span key={s} className="rg-chip">
@@ -123,7 +123,7 @@ export function HowItWorks({ boot, onBack, onSettingsSaved }: { boot: BootstrapR
                 </span>
               ))}
             </div>
-            <h3 style={{ marginTop: 8 }}>Risk levels</h3>
+            <h2 className="rg-heading-3" style={{ marginTop: 8 }}>Risk levels</h2>
             <div className="rg-row">
               {(Object.keys(policy.riskLevels) as Array<keyof typeof policy.riskLevels>).map((level) => (
                 <span key={level} className="rg-chip">
@@ -133,7 +133,7 @@ export function HowItWorks({ boot, onBack, onSettingsSaved }: { boot: BootstrapR
             </div>
           </div>
           <div className="rg-card rg-stack rg-stack--tight">
-            <h3>Verdicts (evaluated in order)</h3>
+            <h2 className="rg-heading-3">Verdicts (evaluated in order)</h2>
             <ol style={{ margin: 0, paddingLeft: 18 }} className="rg-stack rg-stack--tight">
               <li>
                 <strong>{STATUS_LABEL.NO_GO}</strong> — any gate (critical blocker, critical vulnerability, failed production deployment) or score ≥ {policy.thresholds.noGo}.
@@ -154,7 +154,7 @@ export function HowItWorks({ boot, onBack, onSettingsSaved }: { boot: BootstrapR
       </section>
 
       <section className="rg-card rg-stack rg-stack--tight">
-        <h3>Privacy and permissions</h3>
+        <h2 className="rg-heading-3">Privacy and permissions</h2>
         <ul style={{ margin: 0, paddingLeft: 18 }} className="rg-stack rg-stack--tight">
           <li>Runs entirely on Atlassian Forge. No external servers, no third-party AI services, no outbound egress.</li>
           <li>Every Jira, Confluence and Teamwork Graph request is made as you, so you only see what you can already access.</li>
@@ -221,7 +221,7 @@ function SettingsCard({ boot, onSaved }: { boot: BootstrapResponse; onSaved: (se
   return (
     <section className="rg-card rg-stack" aria-label="Settings">
       <div className="rg-row rg-row--between">
-        <h3>Policy settings</h3>
+        <h2 className="rg-heading-3">Policy settings</h2>
         {!editable ? <span className="rg-lozenge">Read only · Jira admins can edit</span> : null}
       </div>
       <div className="rg-grid rg-grid--two">

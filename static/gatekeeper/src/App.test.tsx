@@ -1,5 +1,6 @@
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import axe from 'axe-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { invoke, resetPreviewState } from './preview/bridge-mock';
 import { App } from './App';
@@ -14,6 +15,15 @@ beforeEach(() => {
 });
 
 afterEach(() => cleanup());
+
+/** WCAG 2.1 AA checks with axe-core. Colour contrast needs real layout, which jsdom does not provide. */
+async function accessibilityViolations(): Promise<string[]> {
+  const results = await axe.run(document.body, {
+    runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'best-practice'] },
+    rules: { 'color-contrast': { enabled: false } },
+  });
+  return results.violations.map((v) => `${v.id}: ${v.help} (${v.nodes.map((n) => n.target.join(' ')).join(', ')})`);
+}
 
 async function openDemoDashboard() {
   const user = userEvent.setup();
@@ -135,6 +145,58 @@ describe('Release Gatekeeper UI', () => {
     await user.click(within(whatIf).getByRole('button', { name: 'Clear' }));
     expect(screen.queryByRole('region', { name: 'What-if result' })).not.toBeInTheDocument();
   });
+
+  it('draws the blast radius map with keyboard-accessible work items and blockers', async () => {
+    const user = await openDemoDashboard();
+    await user.click(screen.getByRole('button', { name: 'Investigate v2.4.0' }));
+    await screen.findByRole('heading', { name: /No-Go:/ });
+    await user.click(screen.getByRole('tab', { name: 'Blast radius' }));
+
+    const map = screen.getByRole('group', { name: 'Blast radius map of v2.4.0' });
+    expect(screen.getByText(/open blockers reach in from outside the release/)).toBeInTheDocument();
+    expect(within(map).getByRole('button', { name: /^Open blocker PAY-231: .* blocks PAY-201$/ })).toBeInTheDocument();
+    const node = within(map).getByRole('button', { name: /^PAY-201: Instant refunds API endpoint .*33\.1 risk points.*blocked/ });
+    node.focus();
+    await user.keyboard('{Enter}');
+    expect(await screen.findByRole('heading', { name: 'Release risk · PAY-201' })).toBeInTheDocument();
+  });
+
+  it('has no automatically detectable accessibility violations on the main views', async () => {
+    const user = await openDemoDashboard();
+    expect(await accessibilityViolations()).toEqual([]);
+
+    await user.click(screen.getByRole('button', { name: 'Investigate v2.4.0' }));
+    await screen.findByRole('heading', { name: /No-Go:/ });
+    expect(await accessibilityViolations()).toEqual([]);
+
+    await user.click(screen.getByRole('tab', { name: 'Blast radius' }));
+    expect(await accessibilityViolations()).toEqual([]);
+
+    await user.click(screen.getByRole('tab', { name: /Remediation plan/ }));
+    await user.click(screen.getByRole('button', { name: 'Select steps 1–3' }));
+    await screen.findByRole('region', { name: 'What-if result' });
+    expect(await accessibilityViolations()).toEqual([]);
+
+    await user.click(screen.getByRole('tab', { name: 'Score breakdown' }));
+    expect(await accessibilityViolations()).toEqual([]);
+  }, 20_000);
+
+  it('has no automatically detectable accessibility violations in the issue panel and the scoring explainer', async () => {
+    // The issue panel shell (IssuePanelApp) wraps the view in the same <main> landmark.
+    const panel = render(
+      <main className="rg-app rg-app--panel">
+        <IssueRisk mode="demo" issueKey="PAY-201" embedded />
+      </main>,
+    );
+    await screen.findByText('+33.1 pts');
+    expect(await accessibilityViolations()).toEqual([]);
+    panel.unmount();
+
+    const user = await openDemoDashboard();
+    await user.click(screen.getByRole('button', { name: /How scoring works/ }));
+    await screen.findByRole('heading', { name: 'How Release Gatekeeper decides' });
+    expect(await accessibilityViolations()).toEqual([]);
+  }, 20_000);
 
   it('returns from a work item to the release it was opened from', async () => {
     const user = await openDemoDashboard();

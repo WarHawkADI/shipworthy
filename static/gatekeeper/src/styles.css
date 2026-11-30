@@ -39,6 +39,7 @@
   --rg-danger-bold: var(--ds-background-danger-bold, #c9372c);
   --rg-information: var(--ds-text-information, #0055cc);
   --rg-information-bg: var(--ds-background-information, #e9f2ff);
+  --rg-information-bold: var(--ds-background-information-bold, #1d7afc);
   --rg-discovery: var(--ds-text-discovery, #5e4db2);
   --rg-discovery-bg: var(--ds-background-discovery, #f3f0ff);
   --rg-orange: var(--ds-chart-orange-bold, #e56910);
@@ -103,6 +104,17 @@ h3 {
 }
 
 h4 {
+  font-size: 14px;
+  line-height: 20px;
+}
+
+/* Visual heading sizes, so the semantic heading level can follow the page outline. */
+.rg-heading-3 {
+  font-size: 16px;
+  line-height: 20px;
+}
+
+.rg-heading-4 {
   font-size: 14px;
   line-height: 20px;
 }
@@ -1115,6 +1127,182 @@ button.rg-chip:hover {
 
 .rg-whatif__score {
   font-size: 18px;
+}
+
+/* ---------------------------------------------------------------- Blast radius map */
+
+.rg-map {
+  padding: var(--rg-space-2);
+  overflow: hidden;
+}
+
+.rg-map svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 640px;
+}
+
+.rg-map__ring {
+  fill: none;
+  stroke: var(--rg-border);
+  stroke-dasharray: 3 6;
+}
+
+.rg-map__edge {
+  stroke: var(--rg-border-bold);
+  stroke-opacity: 0.45;
+  stroke-width: 1.2;
+  transition: opacity 120ms ease;
+}
+
+.rg-map__edge--component {
+  stroke-width: 2.5;
+  stroke-opacity: 0.35;
+}
+
+.rg-map__edge--blocker {
+  stroke: var(--rg-danger-bold);
+  stroke-opacity: 0.85;
+  stroke-width: 2;
+  stroke-dasharray: 6 4;
+}
+
+.rg-map__arrow {
+  fill: var(--rg-danger-bold);
+}
+
+.rg-map__node {
+  transition: opacity 120ms ease;
+}
+
+.rg-map__node--interactive {
+  cursor: pointer;
+  outline: none;
+}
+
+.rg-map__node--interactive:focus-visible circle,
+.rg-map__node--interactive:focus-visible rect {
+  stroke: var(--rg-border-focused);
+  stroke-width: 4;
+}
+
+.rg-map .is-dim {
+  opacity: 0.15;
+}
+
+.rg-map__component {
+  stroke: var(--rg-surface);
+  stroke-width: 3;
+}
+
+.rg-map__component--placeholder {
+  stroke: var(--rg-border-bold);
+  stroke-width: 1.5;
+  stroke-dasharray: 3 3;
+}
+
+.rg-map__count {
+  fill: var(--rg-text-inverse);
+  font-size: 12px;
+  font-weight: 700;
+  pointer-events: none;
+}
+
+.rg-map__issue {
+  fill: var(--rg-information-bold);
+}
+
+.rg-map__issue.is-done {
+  fill: var(--rg-border-bold);
+  fill-opacity: 0.55;
+}
+
+.rg-map__blocker {
+  fill: var(--rg-danger-bold);
+  stroke: var(--rg-surface);
+  stroke-width: 2;
+}
+
+.rg-map__release {
+  stroke: var(--rg-surface);
+  stroke-width: 5;
+}
+
+.rg-map__score {
+  font-size: 26px;
+  font-weight: 700;
+  fill: var(--rg-text-inverse);
+  pointer-events: none;
+}
+
+.rg-map__caption {
+  font-size: 11px;
+  font-weight: 600;
+  fill: var(--rg-text-inverse);
+  pointer-events: none;
+}
+
+.rg-map__score--GO_WITH_CONDITIONS {
+  fill: var(--rg-text);
+}
+
+.rg-map__label {
+  font-size: 11px;
+  fill: var(--rg-text-subtle);
+  pointer-events: none;
+  /* A halo in the page colour keeps labels readable where they cross edges. */
+  paint-order: stroke;
+  stroke: var(--rg-surface);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+}
+
+.rg-map__label--component {
+  font-size: 12.5px;
+  font-weight: 600;
+  fill: var(--rg-text);
+}
+
+.rg-map__label--blocker {
+  fill: var(--rg-danger);
+  font-weight: 600;
+}
+
+.rg-map__legend {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--rg-space-2) var(--rg-space-5);
+  font-size: 12px;
+  color: var(--rg-text-subtle);
+}
+
+.rg-map__legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.rg-map__swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.rg-map__swatch--issue {
+  background: var(--rg-information-bold);
+  box-shadow: 0 0 0 2px var(--rg-surface), 0 0 0 4px var(--rg-danger-bold);
+  margin: 0 4px;
+}
+
+.rg-map__swatch--blocker {
+  background: var(--rg-danger-bold);
+  border-radius: 2px;
+  transform: rotate(45deg);
 }
 
 /* Eight key signals: one row on wide screens, two rows of four otherwise. */

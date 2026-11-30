@@ -23,7 +23,7 @@ function Section({ title, count, children }: { title: string; count?: number; ch
   return (
     <section className="rg-stack rg-stack--tight">
       <div className="rg-row">
-        <h4>{title}</h4>
+        <h2 className="rg-heading-4">{title}</h2>
         {count !== undefined ? <span className="rg-tab__count">{count}</span> : null}
       </div>
       {children}
@@ -61,6 +61,7 @@ export function IssueRisk({ mode, issueKey, releaseId: initialRelease, embedded 
           </button>
         </div>
       ) : null}
+      {embedded ? <h1 className="rg-visually-hidden">Release risk for {issueKey ?? data?.issueKey ?? 'this work item'}</h1> : null}
       {!embedded ? (
         <div className="rg-row">
           <h1>Release risk · {issueKey ?? data?.issueKey}</h1>

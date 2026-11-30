@@ -8,13 +8,14 @@ import { useAsync } from '../hooks/useAsync';
 import { ArrowLeftIcon, RefreshIcon } from '../components/Icons';
 import { ErrorState, LoadingBlock, Spinner } from '../components/States';
 import { AssessmentHero, DeltaBanner, StatStrip } from './release/Hero';
+import { BlastRadiusTab } from './release/BlastRadiusTab';
 import { FindingsTab } from './release/FindingsTab';
 import { RemediationTab } from './release/RemediationTab';
 import { EvidenceTab } from './release/EvidenceTab';
 import { BreakdownTab } from './release/BreakdownTab';
 import { DecisionsTab } from './release/DecisionsTab';
 
-type Tab = 'findings' | 'remediation' | 'evidence' | 'breakdown' | 'decisions';
+type Tab = 'findings' | 'blast' | 'remediation' | 'evidence' | 'breakdown' | 'decisions';
 
 export interface ReleaseDetailProps {
   boot: BootstrapResponse;
@@ -145,6 +146,7 @@ export function ReleaseDetail({ boot, mode, releaseId, onBack, onDemoStateChange
               {(
                 [
                   ['findings', 'Findings', data.assessment.findings.length],
+                  ['blast', 'Blast radius', undefined],
                   ['remediation', 'Remediation plan', data.assessment.recommendations.length],
                   ['evidence', 'Evidence', data.assessment.coverage.percent === 100 ? undefined : `${data.assessment.coverage.percent}%`],
                   ['breakdown', 'Score breakdown', undefined],
@@ -158,6 +160,7 @@ export function ReleaseDetail({ boot, mode, releaseId, onBack, onDemoStateChange
               ))}
             </div>
             <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
+              {tab === 'blast' ? <BlastRadiusTab assessment={data.assessment} /> : null}
               {tab === 'findings' ? <FindingsTab assessment={data.assessment} onSimulateFix={mode === 'demo' ? simulateFix : undefined} busyPatchId={busyPatchId} /> : null}
               {tab === 'remediation' ? (
                 <RemediationTab assessment={data.assessment} mode={mode} onSimulateFix={mode === 'demo' ? simulateFix : undefined} busyPatchId={busyPatchId} />

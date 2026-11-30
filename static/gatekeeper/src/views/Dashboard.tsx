@@ -385,27 +385,27 @@ function Onboarding({ pending, onAssessAll, busy, onOpenHowItWorks }: { pending:
   return (
     <section className="rg-card" aria-label="Getting started">
       <div className="rg-card__title">
-        <h3>Know whether a release is safe to ship — in seconds</h3>
+        <h2 className="rg-heading-3">Know whether a release is safe to ship — in seconds</h2>
       </div>
       <div className="rg-steps">
         <div className="rg-step">
           <span className="rg-step__number">1</span>
           <div>
-            <h4>Discover connected context</h4>
+            <h3 className="rg-heading-4">Discover connected context</h3>
             <p className="rg-muted">Work items, blocking links, pull requests, deployments, vulnerabilities, components and runbooks linked to the release.</p>
           </div>
         </div>
         <div className="rg-step">
           <span className="rg-step__number">2</span>
           <div>
-            <h4>Score it deterministically</h4>
+            <h3 className="rg-heading-4">Score it deterministically</h3>
             <p className="rg-muted">A transparent 0–100 risk score with explicit weights, caps and gates. Missing data lowers confidence — it never counts as safe.</p>
           </div>
         </div>
         <div className="rg-step">
           <span className="rg-step__number">3</span>
           <div>
-            <h4>Decide and keep an audit trail</h4>
+            <h3 className="rg-heading-4">Decide and keep an audit trail</h3>
             <p className="rg-muted">Fix what matters first, then record Go/No-Go with a justification. The same engine answers in Rovo and in MCP clients.</p>
           </div>
         </div>
