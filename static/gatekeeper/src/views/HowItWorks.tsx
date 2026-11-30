@@ -56,6 +56,20 @@ export function HowItWorks({ boot, onBack, onSettingsSaved }: { boot: BootstrapR
           <h2 className="rg-heading-3">4. Ask anywhere, decide with an audit trail</h2>
           <p className="rg-muted">Ask the Rovo agent “Is v2.4.0 safe to deploy?” or call the MCP tools from Claude Code or Cursor. Go/No-Go decisions are append-only.</p>
         </div>
+        <div className="rg-card rg-stack rg-stack--tight">
+          <h2 className="rg-heading-3">5. See the blast radius</h2>
+          <p className="rg-muted">
+            The map shows every component a release touches, how much risk each work item carries, and which blockers reach in from outside the
+            release.
+          </p>
+        </div>
+        <div className="rg-card rg-stack rg-stack--tight">
+          <h2 className="rg-heading-3">6. Plan the path to Go</h2>
+          <p className="rg-muted">
+            Each remediation step shows the projected score and verdict once it and every earlier step are done, re-scored by the same engine so caps are
+            respected. Tick any fixes, or ask the agent “what if we fix X?”, for an exact what-if. Projections assume today's evidence.
+          </p>
+        </div>
       </section>
 
       <section className="rg-card rg-card--flush">

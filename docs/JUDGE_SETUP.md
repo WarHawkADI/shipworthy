@@ -25,7 +25,9 @@ Release Gatekeeper works on any Jira Cloud site. **The full 5-minute demo needs 
 3. Click **Assess 2 releases**. v2.4.0 is **No-Go (91, Critical)**, v2.5.0 is **Go (4, Low)**.
 4. Click **Investigate** on v2.4.0. Then:
    * **Findings**: three blockers, each explaining what was found, why it matters, what is affected and what to do next.
-   * **Simulate: resolve PAY-231** shows remediation: risk 91 → 75, with a finding-by-finding explanation.
+   * **Blast radius**: the release at the centre, impacted components by health, work items sized by risk, and the two blockers (PAY-231, PLAT-88) reaching in from outside the release. Select `PAY-201` to open its risk view.
+   * **Remediation plan**: the *Path to Go* says steps 1–3 reach *Go with conditions* (risk 23) and steps 1–5 reach *Go*. Click **Select steps 1–3** to see the live what-if: risk 91 → 23, No-Go → Go with conditions.
+   * **Simulate: resolve PAY-231** applies a demo fix and re-assesses: risk 91 → 75, with a finding-by-finding explanation.
    * **Score breakdown** shows every weight, cap and multiplier.
    * **Decisions**: record a Go/No-Go with a justification and see the audit trail. A Go against a No-Go must be acknowledged as an override.
 5. Click any work item chip, such as `PAY-201`, to see the issue-level risk view. The same view appears as the **Release risk** issue panel on real issues.
@@ -39,6 +41,8 @@ For live data, switch back to **Live data** in a project that has unreleased ver
 2. Try:
    * "Is v2.4.0 in the demo workspace safe to deploy?"
    * "What should the team fix first?"
+   * "What if we fix PAY-231 and the CVE?" (projects 91 → 45, still No-Go because PLAT-88 still blocks)
+   * "How many steps until v2.4.0 is Go?"
    * "Which components could be affected?"
    * "Record a No-Go for v2.4.0 in the demo workspace because the CVE is still open."
 3. The agent calls the app's deterministic actions. The numbers match the Jira page exactly.

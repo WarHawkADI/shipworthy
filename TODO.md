@@ -8,9 +8,13 @@
 - [x] Forge KVS storage: per-user cache, append-only decision audit, settings
 - [x] Custom UI: dashboard, release detail (5 tabs), issue panel, how-it-works, settings, empty/loading/error states
 - [x] Rovo agent, `release-readiness-audit` skill, 6 actions, `rovo:mcp`
-- [x] 173 tests (unit, integration, security, UI); lint; typecheck; offline manifest validation; Forge bundle check; security scan
+- [x] 189 tests (unit, integration, security, UI); lint; typecheck; offline manifest validation; Forge bundle check; security scan
 - [x] Documentation, demo script, Devpost draft
 - [x] Optional live sandbox seeding script (`npm run seed:sandbox`, dry run by default)
+- [x] Path to Go (projected verdict per plan step) and what-if simulation in the UI, Rovo and MCP (`simulate_release_fixes`)
+- [x] Interactive blast-radius map
+- [x] Per-request time budget, versioned and split storage, issue views robust to trimmed evidence
+- [x] Accessibility checks (axe-core) and CI workflow
 
 ## Needs owner credentials / tenant
 - [ ] `forge login` and `forge register` (real app ID in `manifest.yml`)

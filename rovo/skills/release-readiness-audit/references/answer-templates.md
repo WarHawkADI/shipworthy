@@ -26,6 +26,22 @@ Use `remediationPlan` in rank order:
 
 Explain that gates must be cleared before the verdict can change, even if other items reduce the score more.
 
+## "How do we get to Go?"
+
+Use `pathToGo` and `remediationPlan[].projectedAfter`:
+
+> Completing steps 1–{pathToGo.stepsToGoWithConditions} is projected to reach **Go with conditions** (risk {projectedAfter.riskScore}); steps 1–{pathToGo.stepsToGo} reach **Go**.
+
+If a count is `null`, say the plan does not reach that verdict and relay `pathToGo.note`. Always add: "Projections assume today's evidence."
+
+## "What if we fix X?"
+
+Call `simulate_release_fixes` and report:
+
+> If {resolvedFindings[].findings[].title} were fixed, v{release} would be **{projected.verdict}** at risk **{projected.riskScore}** (today: {current.verdict}, {current.riskScore}), with {projected.remainingBlockers} release blocker(s) left.
+
+Name every `unmatched` reference and suggest ids from the report. Never present a projection as the current verdict.
+
 ## "Which components could be affected?"
 
 Use `blastRadius.impactedComponents` (name, health, owner, work items) and `blastRadius.blockingChains`. Highlight unhealthy components and components with open risks.

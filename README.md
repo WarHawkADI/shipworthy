@@ -2,22 +2,35 @@
 
 **Know whether a Jira release is safe to ship, from the engineering context you already have.**
 
-Release Gatekeeper is an Atlassian Forge app. It assesses every Jira release (fix version) against connected engineering context: blocking dependencies, pull requests, builds, deployments, vulnerabilities, component ownership and health, and runbooks. It returns a **deterministic 0–100 risk score**, an explainable **Go/No-Go** recommendation and a remediation plan. The same engine powers the Jira UI, a **Rovo agent and skill**, and **MCP tools** for Claude Code and Cursor. Decisions are recorded in an append-only audit trail.
+Release Gatekeeper is an Atlassian Forge app. It assesses every Jira release (fix version) against connected engineering context: blocking dependencies, pull requests, builds, deployments, vulnerabilities, component ownership and health, and runbooks. It returns a **deterministic 0–100 risk score**, an explainable **Go/No-Go** recommendation, a **blast-radius map** of what the release touches, and a remediation plan that shows the **path to Go**. It also answers **what-if questions** ("what if we fix PAY-231 and the CVE?") by re-scoring with the same engine. The same engine powers the Jira UI, a **Rovo agent and skill**, and **MCP tools** for Claude Code and Cursor. Decisions are recorded in an append-only audit trail.
 
 > Built for Codegeist 2026 · Apps for Software Teams. Runs entirely on Atlassian Forge: no external servers, no egress, read-only scopes.
+
+## Screenshots
+
+Taken from the built-in demo workspace in the local preview, which runs the same engine as the deployed app.
+
+| Release dashboard | Release overview |
+|---|---|
+| ![Release dashboard with verdicts, risk scores, blockers, evidence coverage and confidence for every release](docs/images/dashboard.png) | ![Release v2.4.0: No-Go at risk 91, the three release-blocking risks, confidence, coverage and key signals](docs/images/release-overview.png) |
+| **Blast-radius map** | **Path to Go and what-if** |
+| ![Blast-radius map: the release in the centre, components coloured by health, work items sized by risk, and the external blockers PAY-231 and PLAT-88](docs/images/blast-radius-map.png) | ![Path to Go: steps 1–3 reach Go with conditions and steps 1–5 reach Go; the what-if shows risk 91 → 23](docs/images/path-to-go.png) |
 
 ## Features
 
 | | |
 |---|---|
 | **Release dashboard** (Jira project page) | Every release with verdict, risk score and level, blockers, evidence coverage, confidence, last assessment and latest decision. Search, verdict filters, include-released toggle, refresh, "assess all", onboarding |
-| **Release detail** | Gauge, verdict and reasons, confidence, coverage, freshness, risk trend, "what changed" delta, key signals. Tabs: **Findings** (confirmed blockers / potential risks / evidence gaps), **Remediation plan**, **Evidence** (coverage per source plus every work item, link, PR, deployment, build, vulnerability, component and runbook), **Score breakdown**, **Decisions** |
+| **Release detail** | Gauge, verdict and reasons, confidence, coverage, freshness, risk trend, "what changed" delta, key signals. Tabs: **Findings** (confirmed blockers / potential risks / evidence gaps), **Blast radius**, **Remediation plan**, **Evidence** (coverage per source plus every work item, link, PR, deployment, build, vulnerability, component and runbook), **Score breakdown**, **Decisions** |
+| **Blast-radius map** | An interactive map of the release: impacted components (coloured by health), work items (sized by their share of the risk, outlined by their worst finding) and open blockers reaching in from outside the release. Keyboard accessible; select a work item to see its risk |
+| **Path to Go and what-if** | Each remediation step shows the projected score and verdict once it and all earlier steps are done, for example "steps 1–3 reach Go with conditions, steps 1–5 reach Go". Tick any steps for a live what-if, computed by the same engine with today's evidence. Caps are respected because every step is re-scored |
 | **Explainable findings** | Each finding states what was discovered, why it matters, which entities are affected and the next step, with provenance and points |
 | **Issue panel** | A work item's contribution to its release's risk (points, share, rank), its findings, blocking relationships, components and linked PRs, deployments, builds and vulnerabilities |
 | **Deterministic scoring** | Explicit weights, severity multipliers, per-category caps, gates, cross-source de-duplication, confidence, evidence coverage and freshness. Missing data is never treated as safe |
 | **Go/No-Go audit** | Record Go or No-Go with a justification. Entries are append-only, keep the actor, time, channel (Jira or agent) and assessment snapshot, and flag overrides of the recommendation |
-| **Rovo** | *Release Gatekeeper* agent plus the `release-readiness-audit` skill, backed by six deterministic actions |
-| **MCP** | `rovo:mcp` server exposing `analyze_release_blast_radius`, `get_release_readiness_report`, `check_runbook_freshness`, `record_release_decision`, `list_releases`, `get_issue_release_risk` |
+| **Rovo** | *Release Gatekeeper* agent plus the `release-readiness-audit` skill, backed by seven deterministic actions, including a what-if simulator |
+| **MCP** | `rovo:mcp` server exposing `analyze_release_blast_radius`, `get_release_readiness_report`, `simulate_release_fixes`, `check_runbook_freshness`, `record_release_decision`, `list_releases`, `get_issue_release_risk` |
+| **Built for production** | Per-request time budget keeps every request inside Forge limits; slow or rate-limited sources degrade to partial evidence instead of failing. Versioned storage splits very large assessments across values. WCAG checks with axe-core, and CI on every push |
 | **Demo workspace** | A synthetic, clearly labelled Payments Platform project: v2.4.0 is **No-Go**, v2.5.0 is **Go**. Includes one-click simulated remediation and reset |
 
 ## Architecture
@@ -36,7 +49,7 @@ MCP clients ───────┘── actions ───┘          │
 Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · Decisions: [docs/TECHNICAL_DECISIONS.md](docs/TECHNICAL_DECISIONS.md) · Integration status: [docs/INTEGRATION_STATUS.md](docs/INTEGRATION_STATUS.md)
 
 ### How the score works
-`points = category weight × severity multiplier` → per-category cap → sum, clamped to 100. Gates (critical blocker, critical vulnerability, failed production deployment) force **No-Go**. Insufficient evidence (coverage or confidence below 60%, or work items/dependencies unverified) forces **Needs investigation** even if the score is low. Remediation impact is computed by re-scoring without each finding. Full policy: [docs/TECHNICAL_DECISIONS.md](docs/TECHNICAL_DECISIONS.md#td-2-transparent-capped-additive-scoring).
+`points = category weight × severity multiplier` → per-category cap → sum, clamped to 100. Gates (critical blocker, critical vulnerability, failed production deployment) force **No-Go**. Insufficient evidence (coverage or confidence below 60%, or work items/dependencies unverified) forces **Needs investigation** even if the score is low. Remediation impact and the path to Go are computed by re-scoring without the fixed findings, so caps are respected. Full policy: [docs/TECHNICAL_DECISIONS.md](docs/TECHNICAL_DECISIONS.md#td-2-transparent-capped-additive-scoring).
 
 ## Prerequisites
 
@@ -48,7 +61,7 @@ Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · Decisions: [docs/TECHNI
 
 ```bash
 npm install
-npm run verify          # typecheck, lint, 173 tests, security scan, UI build, manifest validation, Forge bundle check
+npm run verify          # typecheck, lint, 189 tests, security scan, UI build, manifest validation, Forge bundle check
 ```
 
 ### Deploy
@@ -103,17 +116,18 @@ test/               backend tests; UI tests live next to the UI source
 
 ## Testing
 
-173 automated tests:
+189 automated tests, run in CI on every push ([.github/workflows/ci.yml](.github/workflows/ci.yml)):
 
 * **Scoring scenarios**: critical vulnerability, blocking issues, multiple risks with caps and clamping, missing evidence, healthy release, remediation with delta, determinism under input reordering, cross-source de-duplication, time-based confidence decay.
-* **Unit tests**: confidence, coverage, recommendations (counterfactual impact with caps), normalisation, hashing.
-* **Integration tests**: Jira, Teamwork Graph and Confluence adapters (pagination, errors in HTTP 200, partial data, 429 back-off, 403/404/500, unsafe URLs, CQL injection), storage (append-only audit, concurrent writers, per-user isolation, TTL, very large assessments split across values), service (including work items added after the cached assessment), resolvers and actions (including one score across UI, Rovo and MCP).
+* **Unit tests**: confidence, coverage, recommendations (counterfactual impact with caps), path-to-Go and what-if projections (caps across steps, evidence gaps), normalisation, hashing.
+* **Integration tests**: Jira, Teamwork Graph and Confluence adapters (pagination, errors in HTTP 200, partial data, 429 back-off, time budget, 403/404/500, unsafe URLs, CQL injection), storage (append-only audit, concurrent writers, per-user isolation, TTL, very large assessments split across values, older schema versions ignored), service (including work items added after the cached assessment), resolvers and actions (including one score across UI, Rovo and MCP).
 * **Security tests**: input validation, LLM-input handling, identity taken only from the platform context, no internal error leakage.
-* **UI tests** (jsdom against the real engine): loading, error, empty, assessment, remediation, decision history and override acknowledgement, score breakdown, issue panel.
+* **UI tests** (jsdom against the real engine): loading, error, empty, assessment, remediation, path to Go and live what-if, blast-radius map with keyboard navigation, decision history and override acknowledgement, score breakdown, issue panel.
+* **Accessibility**: axe-core WCAG 2.1 A/AA checks on the dashboard, every release tab, the what-if panel, the issue panel and the scoring explainer.
 
 ## Rovo setup
 
-The agent and skill ship with the app. On a Rovo-enabled site, open Rovo Chat and pick **Release Gatekeeper**. Try "Is v2.4.0 in the demo workspace safe to deploy?". Prompt: [rovo/agent/prompt.md](rovo/agent/prompt.md). Skill: [rovo/skills/release-readiness-audit/SKILL.md](rovo/skills/release-readiness-audit/SKILL.md).
+The agent and skill ship with the app. On a Rovo-enabled site, open Rovo Chat and pick **Release Gatekeeper**. Try "Is v2.4.0 in the demo workspace safe to deploy?", then "What if we fix PAY-231 and the CVE?". Prompt: [rovo/agent/prompt.md](rovo/agent/prompt.md). Skill: [rovo/skills/release-readiness-audit/SKILL.md](rovo/skills/release-readiness-audit/SKILL.md).
 
 ## MCP setup
 

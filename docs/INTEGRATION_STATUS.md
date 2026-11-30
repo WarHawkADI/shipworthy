@@ -20,8 +20,8 @@ Legend: ✅ yes · ⚠️ partial / with caveat · ❌ no · ⏳ pending tenant 
 | Component **health** (Compass scorecards) | ❌ No documented source for a Jira-installed Forge app; Compass is being phased out | ⚠️ Demo data only | ✅ (demo) | ❌ **Blocked** | — | Live health reported as *unknown*; components coverage is *partial* |
 | Rovo agent `Release Gatekeeper` | ✅ | ✅ | ✅ Action handlers tested; manifest validated | ⏳ | Rovo-enabled site (demo site or judge site) | — |
 | Rovo skill `release-readiness-audit` (Preview) | ✅ | ✅ | ✅ Manifest + SKILL.md validated | ⏳ | Rovo-enabled site | — |
-| Rovo actions (6, shared deterministic engine) | ✅ | ✅ | ✅ Incl. cross-interface score consistency and LLM-input validation | ⏳ | — | — |
-| Atlassian MCP (`rovo:mcp`, 6 tools) (Preview) | ✅ | ✅ | ✅ Same handlers as Rovo | ⏳ | Admin enables tools per installation; user completes OAuth 2.1 | Demo mode works without product API consent |
+| Rovo actions (7, shared deterministic engine, including the what-if simulator) | ✅ | ✅ | ✅ Incl. cross-interface score consistency and LLM-input validation | ⏳ | — | — |
+| Atlassian MCP (`rovo:mcp`, 7 tools) (Preview) | ✅ | ✅ | ✅ Same handlers as Rovo | ⏳ | Admin enables tools per installation; user completes OAuth 2.1 | Demo mode works without product API consent |
 | `app.rovo` metadata | ✅ (docs) | ❌ | — | — | — | **Blocked by CLI schema**; add when supported (before 5 Jan 2027) |
 | Forge KVS storage | ✅ | ✅ | ✅ Logic tested with the in-memory store (same interface) | ⏳ | — | — |
 | Go/No-Go audit trail (append-only) | — | ✅ | ✅ Incl. concurrent-writer conflict | ⏳ | — | — |

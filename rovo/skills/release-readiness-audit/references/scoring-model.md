@@ -55,3 +55,10 @@ Admins can change the thresholds; the report includes the `policyVersion` used.
 | partial | Some lookups failed or results were capped. |
 | not_configured | The integration is not set up on this site (for example Confluence not connected). |
 | unavailable / error | The source could not be reached. |
+
+## Projections (path to Go and what-if)
+
+- `remediationPlan[].projectedAfter` is the engine's result once that step **and every earlier step** are done. It is re-scored from scratch, so caps are respected: fixing both of two capped blockers can remove more than the two individual reductions added together.
+- `pathToGo.stepsToGoWithConditions` and `pathToGo.stepsToGo` count plan steps in order. They are `null` when the plan alone does not reach that verdict, for example because of evidence gaps.
+- `simulate_release_fixes` re-scores any set of fixes the same way.
+- Projections keep today's evidence coverage and confidence. A release with missing evidence still projects **Needs investigation**. A projection is never the current verdict: say "would be".

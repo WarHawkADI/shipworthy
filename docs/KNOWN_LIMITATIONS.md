@@ -1,7 +1,7 @@
 # Known limitations
 
 ## Not yet verified on a live site
-The app has not been deployed yet. Deployment requires the owner's Atlassian credentials (`forge login`). Everything is validated offline: the manifest with Atlassian's validator, the backend with the Forge CLI's bundler, and 173 automated tests. No live integration is claimed as working until it is exercised on a site (see INTEGRATION_STATUS.md).
+The app has not been deployed yet. Deployment requires the owner's Atlassian credentials (`forge login`). Everything is validated offline: the manifest with Atlassian's validator, the backend with the Forge CLI's bundler, and 189 automated tests. No live integration is claimed as working until it is exercised on a site (see INTEGRATION_STATUS.md).
 
 ## Platform limitations
 * **`app.rovo` metadata** is documented as required from **5 Jan 2027** for apps with `rovo:skill`/`rovo:mcp`. The current Forge CLI schema (`@forge/manifest` 13.9.1 and 13.10.0-next.3) rejects it. Add the following once the CLI accepts it, otherwise deployments after 5 Jan 2027 will be blocked:
@@ -24,6 +24,10 @@ The app has not been deployed yet. Deployment requires the owner's Atlassian cre
 ## Product limitations
 * Dependency analysis covers "is blocked by" and "depends on" issue links one level deep. It does not follow transitive chains.
 * Work-item-level attribution splits each finding evenly across its related work items.
+* Path-to-Go and what-if projections assume today's evidence coverage. They re-score findings exactly, but cannot predict new findings that a real fix might reveal. Re-assess after real changes.
+* What-if references match finding ids, plan step ids, or the key of the entity a finding is about. "PAY-201" therefore selects nothing when PAY-201 is only *blocked*; resolve the blocker (PAY-231) instead.
+* Under heavy rate limiting, a request can run out of its time budget (20 s in Jira, 45 s for agents). Development signals for the lowest-priority work items are then reported as partial rather than checked.
+* `npm audit --omit=dev` reports moderate advisories in `glob`/`minimatch` pulled in by Atlassian's `@forge/manifest`. They are not included in either shipped bundle (checked), and fixing them needs major upgrades inside Atlassian's packages. `prosemirror-view` is overridden to the patched 1.x line.
 * Only unreleased (optionally released) versions of the current project are listed; cross-project releases are not aggregated.
 * Live assessments are cached per user, so two users may see different evidence (by design: permission-filtered data is never shared).
 * Releases are analysed up to `MAX_RELEASE_ISSUES` work items (default 300). Beyond that, the issue coverage is *partial*, and the issue panel says that a work item outside the analysed set has unknown risk.
