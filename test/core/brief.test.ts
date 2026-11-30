@@ -58,10 +58,14 @@ describe('readiness brief', () => {
       '**Path to Go:** Fixing every finding does not reach Go, because evidence is missing: Required evidence is not fully available',
     );
 
-    const go = assessRelease(healthyContext(), { now: NOW });
+    const go = assessRelease(
+      healthyContext({ release: { ...healthyContext().release, name: 'v3 [hotfix]', url: 'https://example.atlassian.net/projects/REL/versions/7' } }),
+      { now: NOW },
+    );
     expect(go.readiness.status).toBe('GO');
     const brief = toReadinessBrief(go, DEFAULT_POLICY);
     expect(brief).not.toContain('Path to Go');
+    expect(brief.split('\n')[0]).toBe('**Release readiness: [v3 \\[hotfix\\]](https://example.atlassian.net/projects/REL/versions/7) (REL) is Go**');
     expect(brief).not.toContain('Demo workspace');
   });
 });

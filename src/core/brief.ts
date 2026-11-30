@@ -43,7 +43,7 @@ export function toReadinessBrief(assessment: ReleaseAssessment, policy: ScoringP
   const path = computePathToGo(projectionInput(assessment), assessment.recommendations, readiness.status, policy);
   const lines: string[] = [];
 
-  const title = release.url ? `[${release.name}](${release.url})` : release.name;
+  const title = release.url ? `[${release.name.replace(/[[\]]/g, '\\$&')}](${release.url})` : release.name;
   // Blank lines keep each block a separate paragraph when Markdown is pasted into Confluence or Jira.
   lines.push(`**Release readiness: ${title} (${release.projectKey}) is ${STATUS_LABEL[readiness.status]}**`, '');
   lines.push(
