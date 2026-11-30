@@ -23,16 +23,17 @@ const utc = (iso: string) => `${iso.slice(0, 16).replace('T', ' ')} UTC`;
 
 /**
  * Renders text the engine did not write (work item, pull request and runbook titles, names,
- * justifications) as plain text: one line, and no links, images, HTML, code or emphasis.
+ * justifications) as plain text on one line: no disguised links, images, HTML, headings, lists, code or emphasis.
+ * A bare URL stays visible as itself; some renderers make it clickable.
  */
 export function escapeMarkdown(text: string): string {
   return text
     .replace(/\s+/g, ' ')
     .trim()
     .replace(/[\\`*_[\]<>~|]/g, '\\$&')
-    // Heading and list markers only count at the start of a line and before a space.
+    // Heading, list and rule markers only count at the start of a line.
     .replace(/^(?=#{1,6}(?: |$))/, '\\')
-    .replace(/^([+-])(?= |$)/, '\\$1')
+    .replace(/^([+-])(?= |$|-)/, '\\$1')
     .replace(/^(\d{1,9})([.)])(?= |$)/, '$1\\$2');
 }
 

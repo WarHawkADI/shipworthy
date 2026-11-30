@@ -144,9 +144,10 @@ describe('readiness brief', () => {
   });
 
   it('escapes block markers at the start of text and collapses line breaks', () => {
-    expect(['# Heading', '- item', '+ item', '12. item', 'a\n\nb   c', 'a_b `c` ~d~ |e|'].map(escapeMarkdown)).toEqual([
+    expect(['# Heading', '- item', '---', '+ item', '12. item', 'a\n\nb   c', 'a_b `c` ~d~ |e|'].map(escapeMarkdown)).toEqual([
       '\\# Heading',
       '\\- item',
+      '\\---',
       '\\+ item',
       '12\\. item',
       'a b c',
