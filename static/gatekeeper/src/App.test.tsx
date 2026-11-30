@@ -150,6 +150,24 @@ describe('Release Gatekeeper UI', () => {
     expect(screen.queryByRole('region', { name: 'What-if result' })).not.toBeInTheDocument();
   });
 
+  it('copies a Markdown readiness brief, and shows it for manual copying when the clipboard is blocked', async () => {
+    const user = await openDemoDashboard();
+    await user.click(screen.getByRole('button', { name: 'Investigate v2.4.0' }));
+    await screen.findByRole('heading', { name: /No-Go:/ });
+
+    await user.click(screen.getByRole('button', { name: 'Copy brief' }));
+    expect(await screen.findByRole('button', { name: 'Copied' })).toBeInTheDocument();
+    const brief = await navigator.clipboard.readText();
+    expect(brief).toContain('**Release readiness: v2.4.0 (PAY) is No-Go**');
+    expect(brief).toContain('**Path to Go:** Steps 1–3 reach Go with conditions (projected risk 23); steps 1–5 reach Go (projected risk 5).');
+
+    vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValueOnce(new DOMException('Write permission denied', 'NotAllowedError'));
+    await user.click(screen.getByRole('button', { name: 'Copied' }));
+    const manual = await screen.findByRole('textbox', { name: 'Readiness brief in Markdown' });
+    expect(manual).toHaveValue(brief);
+    expect(manual).toHaveFocus();
+  });
+
   it('draws the blast radius map with keyboard-accessible work items and blockers', async () => {
     const user = await openDemoDashboard();
     await user.click(screen.getByRole('button', { name: 'Investigate v2.4.0' }));

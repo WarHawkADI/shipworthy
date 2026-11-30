@@ -24,6 +24,7 @@ Taken from the built-in demo workspace in the local preview, which runs the same
 | **Release detail** | Gauge, verdict and reasons, confidence, coverage, freshness, risk trend, "what changed" delta, key signals. Tabs: **Findings** (confirmed blockers / potential risks / evidence gaps), **Blast radius**, **Remediation plan**, **Evidence** (coverage per source plus every work item, link, PR, deployment, build, vulnerability, component and runbook), **Score breakdown**, **Decisions** |
 | **Blast-radius map** | An interactive map of the release: impacted components (coloured by health), work items (sized by their share of the risk, outlined by their worst finding) and open blockers reaching in from outside the release. Keyboard accessible; select a work item to see its risk |
 | **Path to Go and what-if** | Each remediation step shows the projected score and verdict once it and all earlier steps are done, for example "steps 1–3 reach Go with conditions, steps 1–5 reach Go". Tick any steps for a live what-if, computed by the same engine with today's evidence. Caps are respected because every step is re-scored |
+| **Shareable brief** | **Copy brief** puts a Markdown summary on the clipboard: verdict, score, blockers, path to Go, next steps with owners and projected scores, and the latest decision. Paste it into Confluence, a Jira comment or Slack. It is built from the assessment by the engine, so it says exactly what the page says |
 | **Explainable findings** | Each finding states what was discovered, why it matters, which entities are affected and the next step, with provenance and points |
 | **Issue panel** | A work item's contribution to its release's risk (points, share, rank), its findings, blocking relationships, components and linked PRs, deployments, builds and vulnerabilities |
 | **Deterministic scoring** | Explicit weights, severity multipliers, per-category caps, gates, cross-source de-duplication, confidence, evidence coverage and freshness. Missing data is never treated as safe |
@@ -61,7 +62,7 @@ Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · Decisions: [docs/TECHNI
 
 ```bash
 npm install
-npm run verify          # typecheck, lint, 194 tests, security scan, UI build, manifest validation, Forge bundle check
+npm run verify          # typecheck, lint, 198 tests, security scan, UI build, manifest validation, Forge bundle check
 ```
 
 ### Deploy
@@ -70,7 +71,9 @@ npm run verify          # typecheck, lint, 194 tests, security scan, UI build, m
 forge login                                  # or set FORGE_EMAIL / FORGE_API_TOKEN
 forge register "Release Gatekeeper"          # writes the real app.id into manifest.yml
 npm run build                                # builds the Custom UI into static/gatekeeper/build
+forge lint                                   # Atlassian's linter (needs a login, so it is not part of npm run verify)
 forge deploy                                 # development environment
+forge eligibility                            # confirms Runs on Atlassian eligibility (no egress, no remotes)
 forge install --site <your-site>.atlassian.net --product jira
 forge install --site <your-site>.atlassian.net --product confluence   # optional: runbook checks
 ```
@@ -116,13 +119,13 @@ test/               backend tests; UI tests live next to the UI source
 
 ## Testing
 
-194 automated tests, run in CI on every push ([.github/workflows/ci.yml](.github/workflows/ci.yml)):
+198 automated tests, run in CI on every push ([.github/workflows/ci.yml](.github/workflows/ci.yml)):
 
 * **Scoring scenarios**: critical vulnerability, blocking issues, multiple risks with caps and clamping, missing evidence, healthy release, remediation with delta, determinism under input reordering, cross-source de-duplication, time-based confidence decay.
-* **Unit tests**: confidence, coverage, recommendations (counterfactual impact with caps), path-to-Go and what-if projections (caps across steps, evidence gaps), normalisation, hashing.
+* **Unit tests**: confidence, coverage, recommendations (counterfactual impact with caps), path-to-Go and what-if projections (caps across steps, evidence gaps), the readiness brief, normalisation, hashing.
 * **Integration tests**: Jira, Teamwork Graph and Confluence adapters (pagination, errors in HTTP 200, partial data, 429 back-off, time budget, 403/404/500, unsafe URLs, CQL injection), storage (append-only audit, concurrent writers, per-user isolation, TTL, very large assessments split across values, older schema versions ignored), service (including work items added after the cached assessment), resolvers and actions (including one score across UI, Rovo and MCP).
 * **Security tests**: input validation, LLM-input handling, identity taken only from the platform context, no internal error leakage.
-* **UI tests** (jsdom against the real engine): loading, error, empty, assessment, remediation, path to Go and live what-if, blast-radius map with keyboard navigation, decision history and override acknowledgement, score breakdown, issue panel.
+* **UI tests** (jsdom against the real engine): loading, error, empty, assessment, remediation, path to Go and live what-if, blast-radius map with keyboard navigation, readiness brief (clipboard and manual fallback), decision history and override acknowledgement, score breakdown, issue panel.
 * **Accessibility**: axe-core WCAG 2.1 A/AA checks on the dashboard, every release tab, the what-if panel, the issue panel and the scoring explainer.
 
 ## Rovo setup

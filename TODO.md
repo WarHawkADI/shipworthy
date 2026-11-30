@@ -6,19 +6,21 @@
 - [x] Live adapters: Jira REST, Teamwork Graph (curated + persisted), Confluence CQL, retries and partial results
 - [x] Demo workspace: v2.4.0 (No-Go) and v2.5.0 (Go), reversible remediation, reset
 - [x] Forge KVS storage: per-user cache, append-only decision audit, settings
-- [x] Custom UI: dashboard, release detail (5 tabs), issue panel, how-it-works, settings, empty/loading/error states
-- [x] Rovo agent, `release-readiness-audit` skill, 6 actions, `rovo:mcp`
-- [x] 194 tests (unit, integration, security, UI); lint; typecheck; offline manifest validation; Forge bundle check; security scan
+- [x] Custom UI: dashboard, release detail (6 tabs), issue panel, how-it-works, settings, empty/loading/error states
+- [x] Rovo agent, `release-readiness-audit` skill, 7 actions, `rovo:mcp`
+- [x] 198 tests (unit, integration, security, UI); lint; typecheck; offline manifest validation; Forge bundle check; security scan
 - [x] Documentation, demo script, Devpost draft
 - [x] Optional live sandbox seeding script (`npm run seed:sandbox`, dry run by default)
 - [x] Path to Go (projected verdict per plan step) and what-if simulation in the UI, Rovo and MCP (`simulate_release_fixes`)
 - [x] Interactive blast-radius map
+- [x] One-click readiness brief (Markdown for Confluence, Jira comments and Slack)
 - [x] Per-request time budget, versioned and split storage, issue views robust to trimmed evidence
 - [x] Accessibility checks (axe-core) and CI workflow
 
 ## Needs owner credentials / tenant
 - [ ] `forge login` and `forge register` (real app ID in `manifest.yml`)
-- [ ] `forge deploy` and `forge install` on a Rovo-enabled demo site (`forge site provision`)
+- [ ] `forge lint`, then `forge deploy` and `forge install` on a Rovo-enabled demo site (`forge site provision`)
+- [ ] `forge eligibility` to confirm Runs on Atlassian eligibility (designed for it: no egress, no remotes, Forge storage only)
 - [ ] Live verification: Jira dashboard, issue panel, Teamwork Graph signals, Confluence runbooks
 - [ ] Live verification: Rovo agent conversation and skill
 - [ ] Live verification: MCP tools via Claude Code (enable tools in Atlassian Administration)

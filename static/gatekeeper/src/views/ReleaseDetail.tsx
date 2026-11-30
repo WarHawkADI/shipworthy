@@ -1,11 +1,11 @@
 import { showFlag } from '@forge/bridge';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { AssessmentResponse, BootstrapResponse, DataSourceMode, DecisionRecord } from '../types';
 import { api } from '../lib/api';
 import { formatDate, releaseDueText } from '../lib/format';
-import { STATUS_LABEL } from '../lib/shared';
+import { STATUS_LABEL, toReadinessBrief } from '../lib/shared';
 import { useAsync } from '../hooks/useAsync';
-import { ArrowLeftIcon, RefreshIcon } from '../components/Icons';
+import { ArrowLeftIcon, CheckCircleIcon, CopyIcon, RefreshIcon } from '../components/Icons';
 import { ErrorState, LoadingBlock, Spinner } from '../components/States';
 import { AssessmentHero, DeltaBanner, StatStrip } from './release/Hero';
 import { BlastRadiusTab } from './release/BlastRadiusTab';
@@ -38,6 +38,10 @@ export function ReleaseDetail({ boot, mode, releaseId, onBack, onDemoStateChange
   const [busy, setBusy] = useState<'assess' | undefined>();
   const [busyPatchId, setBusyPatchId] = useState<string | undefined>();
   const [actionError, setActionError] = useState<unknown>();
+  const [copied, setCopied] = useState(false);
+  /** Set only when the clipboard is unavailable, so the brief can be copied by hand. */
+  const [manualBrief, setManualBrief] = useState<string | undefined>();
+  const manualBriefRef = useRef<HTMLTextAreaElement>(null);
 
   const state = useAsync<AssessmentResponse>(async () => {
     const cached = await api.getAssessment(mode, releaseId);
@@ -48,7 +52,33 @@ export function ReleaseDetail({ boot, mode, releaseId, onBack, onDemoStateChange
 
   useEffect(() => {
     setTab('findings');
+    setCopied(false);
+    setManualBrief(undefined);
   }, [releaseId]);
+
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 2500);
+    return () => clearTimeout(timer);
+  }, [copied]);
+
+  useEffect(() => {
+    manualBriefRef.current?.focus();
+    manualBriefRef.current?.select();
+  }, [manualBrief]);
+
+  const copyBrief = async () => {
+    if (!data) return;
+    const text = toReadinessBrief(data.assessment, boot.policy, { decision: data.decisions[0] });
+    try {
+      await navigator.clipboard.writeText(text);
+      setManualBrief(undefined);
+      setCopied(true);
+      notify('Readiness brief copied', 'Paste it into Slack, Confluence or a Jira comment.');
+    } catch {
+      setManualBrief(text);
+    }
+  };
 
   const reassess = async () => {
     setBusy('assess');
@@ -116,6 +146,19 @@ export function ReleaseDetail({ boot, mode, releaseId, onBack, onDemoStateChange
             ) : null}
           </div>
           <div className="rg-row">
+            <button
+              type="button"
+              className="rg-button"
+              onClick={() => void copyBrief()}
+              disabled={!data}
+              title="Copy a Markdown summary of the verdict, blockers and path to Go for Slack, Confluence or a Jira comment"
+            >
+              {copied ? <CheckCircleIcon size={14} /> : <CopyIcon size={14} />}
+              {copied ? 'Copied' : 'Copy brief'}
+            </button>
+            <span className="rg-visually-hidden" role="status">
+              {copied ? 'Readiness brief copied to the clipboard' : ''}
+            </span>
             <button type="button" className="rg-button" onClick={() => setTab('decisions')} disabled={!data}>
               Record decision
             </button>
@@ -126,6 +169,19 @@ export function ReleaseDetail({ boot, mode, releaseId, onBack, onDemoStateChange
           </div>
         </div>
       </div>
+
+      {manualBrief ? (
+        <section className="rg-card rg-stack rg-stack--tight" aria-label="Readiness brief">
+          <div className="rg-row">
+            <strong className="rg-grow">Readiness brief</strong>
+            <button type="button" className="rg-button rg-button--subtle rg-button--small" onClick={() => setManualBrief(undefined)}>
+              Close
+            </button>
+          </div>
+          <span className="rg-muted rg-small">The clipboard is not available here. The text is selected: press Ctrl+C or ⌘C to copy it.</span>
+          <textarea ref={manualBriefRef} className="rg-textarea" readOnly rows={14} value={manualBrief} aria-label="Readiness brief in Markdown" />
+        </section>
+      ) : null}
 
       {state.error ? <ErrorState error={state.error} onRetry={() => void state.reload()} /> : null}
       {actionError ? <ErrorState error={actionError} /> : null}
