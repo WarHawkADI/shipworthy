@@ -3,13 +3,22 @@ import { toRunbookPayload } from '../../src/core/agent-views';
 import { assessRelease, refreshAssessment } from '../../src/core/assessment';
 import { computeDelta } from '../../src/core/delta';
 import type { DraftFinding } from '../../src/core/findings';
-import { DEFAULT_POLICY, riskLevelFor, validatePolicy } from '../../src/core/policy';
+import { DEFAULT_POLICY, resolvePolicy, riskLevelFor, validatePolicy } from '../../src/core/policy';
 import { rawScore, scoreFindings } from '../../src/core/scoring';
 import { blocker, component, coverageAll, daysAgo, deployment, healthyContext, issue, NOW, pullRequest, runbook, vulnerability } from '../fixtures/context';
 
 const assess = (ctx = healthyContext()) => assessRelease(ctx, { now: NOW });
 
 describe('default policy', () => {
+  it('names a customised policy after its content, and keeps the default version for default settings', () => {
+    const relaxed = resolvePolicy({ documentation: { staleAfterDays: 365 } });
+    const strict = resolvePolicy({ documentation: { staleAfterDays: 30 }, thresholds: { conditionalGo: 5 } });
+    expect(relaxed.version).toMatch(new RegExp(`^${DEFAULT_POLICY.version.replace(/\./g, '\\.')}\\+custom\\.[0-9a-f]{8}$`));
+    expect(strict.version).not.toBe(relaxed.version);
+    expect(resolvePolicy({ documentation: { staleAfterDays: 365 } }).version).toBe(relaxed.version);
+    expect(resolvePolicy({ thresholds: { conditionalGo: 20, noGo: 60 }, documentation: { staleAfterDays: 90 } })).toBe(DEFAULT_POLICY);
+  });
+
   it('is internally consistent', () => {
     expect(validatePolicy(DEFAULT_POLICY)).toEqual([]);
   });

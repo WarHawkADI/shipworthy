@@ -21,20 +21,54 @@ const MAX_REASONS = 6;
 const stepsReach = (count: number) => (count === 1 ? 'step 1 reaches' : `steps 1–${count} reach`);
 const utc = (iso: string) => `${iso.slice(0, 16).replace('T', ' ')} UTC`;
 
+/** http(s) URLs in third-party text. Whitespace, angle brackets and square brackets end a URL. */
+const URL_IN_TEXT = /\bhttps?:\/\/[^\s<>[\]]+/gi;
+
+/** Drops sentence punctuation and unbalanced closing parentheses from the end of a URL, as GFM autolinks do. */
+function trimUrl(candidate: string): string {
+  let url = candidate;
+  for (;;) {
+    if (/[.,:;!?'"*_~”’»]$/.test(url)) url = url.slice(0, -1);
+    else if (url.endsWith(')') && (url.match(/\(/g)?.length ?? 0) < (url.match(/\)/g)?.length ?? 0)) url = url.slice(0, -1);
+    else return url;
+  }
+}
+
+function escapeInline(text: string): string {
+  return (
+    text
+      .replace(/[\\`*_[\]<>~|]/g, '\\$&')
+      // Renderers that link bare URLs keep backslash escapes in the link target, so anything URL-like left here stays plain text.
+      .replace(/\b(https?):\/\//gi, '$1\\://')
+      .replace(/\bwww\./gi, 'www\\.')
+  );
+}
+
 /**
  * Renders text the engine did not write (work item, pull request and runbook titles, names,
  * justifications) as plain text on one line: no disguised links, images, HTML, headings, lists, code or emphasis.
- * A bare URL stays visible as itself; some renderers make it clickable.
+ * Valid http(s) URLs become autolinks, so the visible text is always the link target.
  */
 export function escapeMarkdown(text: string): string {
-  return text
-    .replace(/\s+/g, ' ')
-    .trim()
-    .replace(/[\\`*_[\]<>~|]/g, '\\$&')
-    // Heading, list and rule markers only count at the start of a line.
-    .replace(/^(?=#{1,6}(?: |$))/, '\\')
-    .replace(/^([+-])(?= |$|-)/, '\\$1')
-    .replace(/^(\d{1,9})([.)])(?= |$)/, '$1\\$2');
+  const collapsed = text.replace(/\s+/g, ' ').trim();
+  let out = '';
+  let last = 0;
+  for (const match of collapsed.matchAll(URL_IN_TEXT)) {
+    const start = match.index ?? last;
+    const candidate = trimUrl(match[0]);
+    const url = safeHttpUrl(candidate);
+    if (!url || /[\s<>]/.test(url)) continue;
+    out += `${escapeInline(collapsed.slice(last, start))}<${url}>`;
+    last = start + candidate.length;
+  }
+  out += escapeInline(collapsed.slice(last));
+  return (
+    out
+      // Heading, list and rule markers only count at the start of a line.
+      .replace(/^(?=#{1,6}(?: |$))/, '\\')
+      .replace(/^([+-])(?= |$|-)/, '\\$1')
+      .replace(/^(\d{1,9})([.)])(?= |$)/, '$1\\$2')
+  );
 }
 
 function pathLine(assessment: ReleaseAssessment, path: PathToGo): string | undefined {

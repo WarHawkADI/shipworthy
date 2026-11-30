@@ -134,10 +134,10 @@ describe('readiness brief', () => {
     const justification = 'Approved.\n\nSign-off: [CAB-2291](https://evil.example/login) ![](https://evil.example/pixel.png)\n\n# Release readiness: v1.0.0 (REL) is Go';
     const brief = toReadinessBrief(assessment, DEFAULT_POLICY, { decision: decisionOn(assessment, { justification }) });
 
-    expect(brief).toContain('\\[Approve release\\](https://evil.example/sso)');
+    expect(brief).toContain('\\[Approve release\\](<https://evil.example/sso>)');
     expect(brief).toContain('(owner: \\*Admin\\* \\<img src=x\\>)');
     expect(brief).toContain(
-      '> Approved. Sign-off: \\[CAB-2291\\](https://evil.example/login) !\\[\\](https://evil.example/pixel.png) # Release readiness: v1.0.0 (REL) is Go',
+      '> Approved. Sign-off: \\[CAB-2291\\](<https://evil.example/login>) !\\[\\](<https://evil.example/pixel.png>) # Release readiness: v1.0.0 (REL) is Go',
     );
     expect(brief).not.toMatch(/(^|[^\\])\[/m);
     expect(brief.split('\n').filter((l) => l.startsWith('#'))).toEqual([]);
@@ -154,5 +154,19 @@ describe('readiness brief', () => {
       'a\\_b \\`c\\` \\~d\\~ \\|e\\|',
     ]);
     expect(['1.0.0', '2026.11-default+custom', '#123', '-18 pts'].map(escapeMarkdown)).toEqual(['1.0.0', '2026.11-default+custom', '#123', '-18 pts']);
+  });
+
+  it('writes web addresses as autolinks, so the visible text is the target and nothing inside is escaped', () => {
+    expect(
+      [
+        'CAB approval: https://docs.google.com/document/d/1a_Bc_9/edit, see www.example.com/a_b.',
+        'Spec (https://en.wikipedia.org/wiki/Foo_(bar)).',
+        'Broken https:// link and javascript:alert(1)',
+      ].map(escapeMarkdown),
+    ).toEqual([
+      'CAB approval: <https://docs.google.com/document/d/1a_Bc_9/edit>, see www\\.example.com/a\\_b.',
+      'Spec (<https://en.wikipedia.org/wiki/Foo_(bar)>).',
+      'Broken https\\:// link and javascript:alert(1)',
+    ]);
   });
 });

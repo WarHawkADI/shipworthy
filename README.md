@@ -62,7 +62,7 @@ Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · Decisions: [docs/TECHNI
 
 ```bash
 npm install
-npm run verify          # typecheck, lint, 206 tests, security scan, UI build, manifest validation, Forge bundle check
+npm run verify          # typecheck, lint, 209 tests, security scan, UI build, manifest validation, Forge bundle check
 ```
 
 ### Deploy
@@ -119,7 +119,7 @@ test/               backend tests; UI tests live next to the UI source
 
 ## Testing
 
-206 automated tests, run in CI on every push ([.github/workflows/ci.yml](.github/workflows/ci.yml)):
+209 automated tests, run in CI on every push ([.github/workflows/ci.yml](.github/workflows/ci.yml)):
 
 * **Scoring scenarios**: critical vulnerability, blocking issues, multiple risks with caps and clamping, missing evidence, healthy release, remediation with delta, determinism under input reordering, cross-source de-duplication, time-based confidence decay.
 * **Unit tests**: confidence, coverage, recommendations (counterfactual impact with caps), path-to-Go and what-if projections (caps across steps, evidence gaps), the readiness brief, normalisation, hashing.

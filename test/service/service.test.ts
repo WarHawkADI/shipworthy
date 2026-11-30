@@ -6,6 +6,7 @@ import type { ContextProvider } from '../../src/integrations/types';
 import type { ReleaseContext } from '../../src/models/evidence';
 import { blocker, coverageAll, healthyContext, issue } from '../fixtures/context';
 import { createHarness } from '../fixtures/harness';
+import { DEFAULT_POLICY } from '../../src/core/policy';
 import { projectionInput, projectOutcome } from '../../src/core/what-if';
 
 const ALL_V240_PATCHES = [
@@ -220,6 +221,14 @@ describe('settings', () => {
     const policy = await h.service().policy();
     expect(policy.thresholds.noGo).toBe(50);
     expect(policy.version).toContain('+custom');
+  });
+
+  it('keeps the default policy version when a save changes no scoring values', async () => {
+    const h = createHarness();
+    await h.service().saveSettings({ runbookLabel: 'ops-runbook' });
+    expect((await h.service().policy()).version).toBe(DEFAULT_POLICY.version);
+    await h.service().saveSettings({ staleAfterDays: 30 });
+    expect((await h.service().policy()).version).toMatch(/\+custom\.[0-9a-f]{8}$/);
   });
 
   it('returns the policy each assessment was refreshed with, so browser projections match the server', async () => {

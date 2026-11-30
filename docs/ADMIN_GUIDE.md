@@ -28,7 +28,7 @@ Jira administrators can edit settings on **Release Gatekeeper → How scoring wo
 | Minimum evidence coverage for Go | 60% | Below this the verdict is *Needs investigation* |
 | Minimum confidence for Go | 60% | Below this the verdict is *Needs investigation* |
 
-Changing settings changes the policy version recorded with new assessments, so earlier results stay reproducible.
+Each distinct set of settings gets its own policy version (`2026.11-default+custom.<digest>`, derived from the values), recorded with new assessments, so earlier results stay reproducible. Saving values equal to the defaults keeps the default version. Cached assessments are re-evaluated against the new thresholds straight away; their findings (for example stale runbooks) change on the next re-assessment, and the Score breakdown and readiness brief say so until then.
 
 ## Enable MCP tools
 

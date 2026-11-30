@@ -6,6 +6,7 @@ import type { CategoryPolicy, GateRule, ScoringPolicy } from '../models/policy';
 import { RISK_CATEGORIES } from '../models/finding';
 import { EVIDENCE_CATEGORIES } from '../models/evidence';
 import { SEVERITY_ORDER } from '../models/common';
+import { digestOf } from '../utils/hash';
 
 export const ENGINE_VERSION = '1.0.0';
 
@@ -105,6 +106,9 @@ export interface PolicyOverrides {
   categories?: Partial<Record<RiskCategory, Partial<Pick<CategoryPolicy, 'weight' | 'cap'>>>>;
 }
 
+/** Digest of everything in a policy except its name, so equal settings always get the same version. */
+const contentDigest = (policy: ScoringPolicy) => digestOf({ ...policy, version: undefined });
+
 function clampNumber(value: unknown, min: number, max: number, fallback: number): number {
   if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
   return Math.min(max, Math.max(min, value));
@@ -132,9 +136,8 @@ export function resolvePolicy(overrides?: PolicyOverrides | null): ScoringPolicy
     };
   }
 
-  return {
+  const resolved: ScoringPolicy = {
     ...base,
-    version: `${base.version}+custom`,
     categories,
     thresholds: { conditionalGo, noGo },
     documentation: {
@@ -146,6 +149,9 @@ export function resolvePolicy(overrides?: PolicyOverrides | null): ScoringPolicy
       minConfidenceForGo: clampNumber(overrides.evidence?.minConfidenceForGo, 0, 100, base.evidence.minConfidenceForGo),
     },
   };
+  // A customised policy is named after its content: different settings never share a version, and settings equal to the default keep the default version.
+  const digest = contentDigest(resolved);
+  return digest === contentDigest(base) ? base : { ...resolved, version: `${base.version}+custom.${digest.slice(0, 8)}` };
 }
 
 /** Lower index = more severe. */
