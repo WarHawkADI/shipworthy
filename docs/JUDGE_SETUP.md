@@ -55,15 +55,15 @@ For live data, switch back to **Live data** in a project that has unreleased ver
 1. An admin enables the tools: **Atlassian Administration → Apps → Sites → *your site* → Connected apps → Shipworthy → Tools**. Turn on the Shipworthy tools.
 2. In Claude Code:
    ```bash
-   claude mcp add --transport http shipworthy https://mcp.atlassian.com/forge/<APP_ID_UUID>
+   claude mcp add --transport http shipworthy https://mcp.atlassian.com/forge/f53a123a-592d-4df4-8a84-c22536d07abf
    ```
    Run `/mcp` inside Claude Code to complete the OAuth 2.1 consent, then ask: *"Use shipworthy to analyze the blast radius of v2.4.0 in the demo workspace."*
 3. In Cursor, add to `.cursor/mcp.json`:
    ```json
-   { "mcpServers": { "shipworthy": { "url": "https://mcp.atlassian.com/forge/<APP_ID_UUID>" } } }
+   { "mcpServers": { "shipworthy": { "url": "https://mcp.atlassian.com/forge/f53a123a-592d-4df4-8a84-c22536d07abf" } } }
    ```
 
-`<APP_ID_UUID>` is given in the submission (the UUID part of the app ID).
+Shipworthy's app ID is `f53a123a-592d-4df4-8a84-c22536d07abf`.
 
 If a live tool reports `CONSENT_REQUIRED`, open Shipworthy once in Jira and allow access. This is a documented Atlassian limitation for third-party MCP clients. Demo-workspace tools work regardless.
 

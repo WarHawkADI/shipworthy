@@ -2,12 +2,12 @@
 
 Legend: ✅ yes · ⚠️ partial / with caveat · ❌ no · ⏳ pending tenant access
 
-"Tested" means automated tests against recorded, documentation-derived response shapes. "Live-verified" means exercised against a real Atlassian site. **No integration has been live-verified yet**, because deployment requires the owner's Atlassian credentials (see "Remaining manual steps" in the README). Nothing in the app presents simulated data as live: demo data is a separate, clearly labelled data source.
+"Tested" means automated tests against recorded, documentation-derived response shapes. "Live-verified" means exercised against a real Atlassian site. **The app is deployed to production** (4 Dec 2026): Atlassian's deploy validated the manifest, `forge lint` reported no issues, and the platform reported the deployed version as eligible for the Runs on Atlassian program. It is installed on a Forge demo site with Rovo, connected to Jira (required) and Confluence. Rows still marked ⏳ are exercised on that site next. Nothing in the app presents simulated data as live: demo data is a separate, clearly labelled data source.
 
 | Integration | Verified in docs | Implemented | Tested (automated) | Live-verified | Requires tenant configuration | Fallback |
 |---|---|---|---|---|---|---|
-| Forge manifest (all modules) | ✅ | ✅ | ✅ Offline validation with `@forge/manifest` (the CLI's validator) | ⏳ `forge deploy` | Register app ID (`forge register`) | — |
-| Forge bundling (TypeScript backend) | ✅ | ✅ | ✅ Built with the Forge CLI's own webpack/ts-loader bundler (`npm run forge:bundle-check`) | ⏳ | — | — |
+| Forge manifest (all modules) | ✅ | ✅ | ✅ Offline validation with `@forge/manifest` (the CLI's validator) | ✅ Deployed to production; `forge lint` clean | — | — |
+| Forge bundling (TypeScript backend) | ✅ | ✅ | ✅ Built with the Forge CLI's own webpack/ts-loader bundler (`npm run forge:bundle-check`) | ✅ Packaged and deployed by the Forge CLI | — | — |
 | Jira project page (Custom UI) | ✅ | ✅ | ✅ jsdom UI tests + browser preview | ⏳ | — | — |
 | Jira issue panel (Custom UI) | ✅ | ✅ | ✅ jsdom UI test + browser preview | ⏳ | — | — |
 | Jira REST: versions, JQL search, issue links, components, permissions | ✅ (OpenAPI spec) | ✅ | ✅ Contract tests incl. pagination, 403/404/429/500 | ⏳ | — | Partial evidence is reported, never hidden |

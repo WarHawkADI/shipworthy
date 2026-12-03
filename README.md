@@ -114,7 +114,7 @@ Release risk stops being one manager's spreadsheet and becomes a signal on every
 
 Ask the Rovo agent *"What if we fix PAY-231 and the CVE?"* and it calls `simulate_release_fixes`: v2.4.0 goes from 91 to 45 and stays **No-Go**, because PLAT-88 still blocks PAY-202. Those are the same numbers as step 2 of the remediation plan on the Jira page, because they come from the same engine.
 
-Connect Claude Code with `claude mcp add --transport http shipworthy https://mcp.atlassian.com/forge/<APP_ID_UUID>`, then run `/mcp`. Cursor and other clients: [docs/JUDGE_SETUP.md](docs/JUDGE_SETUP.md#4-mcp-from-claude-code-or-cursor-optional).
+Connect Claude Code with `claude mcp add --transport http shipworthy https://mcp.atlassian.com/forge/f53a123a-592d-4df4-8a84-c22536d07abf`, then run `/mcp`. Cursor and other clients: [docs/JUDGE_SETUP.md](docs/JUDGE_SETUP.md#4-mcp-from-claude-code-or-cursor-optional).
 
 ## How Shipworthy decides
 
@@ -156,7 +156,7 @@ The reasoning behind each rule: [docs/TECHNICAL_DECISIONS.md](docs/TECHNICAL_DEC
 
 | Platform capability | How Shipworthy uses it |
 |---|---|
-| **Forge** (Node 22, arm64) | Two Jira modules, seven `action` modules and eight functions, plus a React 19 Custom UI. No external servers, no egress, read-only scopes |
+| **Forge** (Node 22, arm64) | Two Jira modules, seven `action` modules and eight functions, plus a React 19 Custom UI. No external servers, no egress, read-only scopes. Atlassian reports the deployed version as eligible for the Runs on Atlassian program |
 | **Teamwork Graph API** | Pull requests and deployments linked to each work item through curated queries; vulnerabilities and builds through persisted Cypher queries. Called as the user with granular `read:graph:*` scopes, with Relay pagination, handling of errors inside HTTP 200 responses, partial-result reporting and 429 back-off |
 | **Rovo** | An agent, a reusable skill (`SKILL.md` with reference files) and the seven actions |
 | **Atlassian MCP** | A `rovo:mcp` server over the same actions |
@@ -280,7 +280,7 @@ The code keeps the project's working name in a few internal identifiers (`Gateke
 
 ## Status and known limitations
 
-* Everything above is verified offline: the manifest with Atlassian's validator, the backend with the Forge CLI's bundler, and the 247 tests. **The app has not yet been deployed to a live site**, and live integrations stay marked as unverified in [docs/INTEGRATION_STATUS.md](docs/INTEGRATION_STATUS.md) until they have been exercised on one.
+* Shipworthy is **deployed to production**: `forge lint` reported no issues, and Atlassian reported the deployed version as **eligible for the Runs on Atlassian program**. Offline, the manifest is validated with Atlassian's validator, the backend is built with the Forge CLI's bundler, and 247 tests pass. Each live integration is tracked in [docs/INTEGRATION_STATUS.md](docs/INTEGRATION_STATUS.md) and is only marked verified once exercised on an installed site.
 * No supported API gives a Jira-installed Forge app per-component health, so component health is demonstrated with demo data. Live components report ownership only.
 * Teamwork Graph and Rovo MCP are in Preview. Vulnerabilities and builds need persisted queries registered by the app owner.
 * `app.rovo` metadata becomes mandatory on 5 Jan 2027, and the current Forge CLI rejects it.

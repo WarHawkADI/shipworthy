@@ -10,8 +10,10 @@
 
 ## Checklist
 
-- [ ] Upgrade Node to ≥ 22.23.4 or ≥ 24.22.1 (the Forge CLI refuses older versions), `npm ci`, then `npm run preflight` until it reports no blockers
-- [ ] `forge register`, `npm run deploy:production`, then create a **Sharing** installation link (Developer console → app → Distribution). Do this well before **5 Jan 2027**: from then on deployments of apps with Rovo skills or MCP need `app.rovo` metadata, which the current CLI cannot add yet
+- [x] Forge CLI runs on Node 22.23.5 (portable copy in the git-ignored `.tools/`); `npm run preflight` reports no blockers
+- [x] Registered (app `f53a123a-592d-4df4-8a84-c22536d07abf`) and deployed to production on 4 Dec 2026: `forge lint` clean, reported eligible for Runs on Atlassian
+- [x] Installed on the demo site `one-atlas-cnke.atlassian.net` (Jira and Confluence; site active until 3 Mar 2027)
+- [ ] Create the **Sharing** installation link: Developer console → Shipworthy → Distribution. Avoid redeploying after **5 Jan 2027**, when `app.rovo` metadata becomes mandatory and the current CLI cannot add it
 - [ ] Seed the live sandbox project for the video's live-data scene (`npm run seed:sandbox -- --apply`, see ADMIN_GUIDE.md)
 - [ ] Install from the link on a clean site and run through JUDGE_SETUP.md end to end
 - [ ] Enable MCP tools on the demo site and connect Claude Code (for the video)
@@ -19,7 +21,7 @@
 - [ ] After deploying, record short real clips of the Jira sidebar, Rovo Chat and Claude Code (DEMO_SCRIPT.md scenes) and splice them in, so judges see the app running in Jira, Rovo and MCP
 - [ ] Upload the video to YouTube as **Public** with the captions file
 - [ ] Fill in the Devpost form: description (below), video, installation link, testing instructions (JUDGE_SETUP.md), category, bonus write-ups (below), how Forge is used
-- [ ] Add the app ID UUID to the testing instructions for MCP
+- [x] App ID added to the MCP instructions in JUDGE_SETUP.md and the README
 - [ ] Add `app.rovo` metadata as soon as the Forge CLI accepts it (required for deployments after 5 Jan 2027)
 
 ## Competitive thesis
