@@ -13,7 +13,7 @@
 - [x] Forge CLI runs on Node 22.23.5 (portable copy in the git-ignored `.tools/`); `npm run preflight` reports no blockers
 - [x] Registered (app `f53a123a-592d-4df4-8a84-c22536d07abf`) and deployed to production on 4 Dec 2026: `forge lint` clean, reported eligible for Runs on Atlassian
 - [x] Installed on the demo site `one-atlas-cnke.atlassian.net` (Jira and Confluence; site active until 3 Mar 2027)
-- [ ] Create the **Sharing** installation link: Developer console → Shipworthy → Distribution. Avoid redeploying after **5 Jan 2027**, when `app.rovo` metadata becomes mandatory and the current CLI cannot add it
+- [x] **Sharing** installation link created (Try it out link 4 below). Avoid redeploying after **5 Jan 2027**, when `app.rovo` metadata becomes mandatory and the current CLI cannot add it
 - [ ] Seed the live sandbox project for the video's live-data scene (`npm run seed:sandbox -- --apply`, see ADMIN_GUIDE.md)
 - [ ] Install from the link on a clean site and run through JUDGE_SETUP.md end to end
 - [ ] Enable MCP tools on the demo site and connect Claude Code (for the video)
@@ -139,7 +139,7 @@ Add these tags one by one (22 of 25):
 1. **Browser demo**: <https://warhawkadi.github.io/shipworthy/#/demo> (the real UI and engine on the demo workspace; nothing to install)
 2. **Source code**: <https://github.com/WarHawkADI/shipworthy>
 3. **Judge setup**: <https://github.com/WarHawkADI/shipworthy/blob/main/docs/JUDGE_SETUP.md>
-4. **Install in Jira**: the Forge **Sharing** installation link (Developer console → Shipworthy → Distribution), available after `npm run deploy:production`
+4. **Install in Jira** (Forge Sharing link, Jira with optional Confluence): <https://developer.atlassian.com/console/install/f53a123a-592d-4df4-8a84-c22536d07abf?signature=AYABeD73bjcaCOLP%2FO9uGJWMm50AAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBEHCVEtmajVEb969bLtizzgAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDPGRW5caLhflEJb%2BUgIBEIA7L%2B%2FnL8vlrOG1GXqQ5obYgUa8sevuMHaHd2dNRzKgMJe5vKRascoH0JusdB0FiP4RptrW63lbLT8mdcoAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgHr8tca8P%2FMEJi446raGhf5AAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMG4Ape2bQnDm7uWKVAgEQgDuhJXul3Tynplkv9VNWhnE%2FLDSxvt4e1i4gOaklfD2zmQ9JByuDZ1Y7Bjd0g3Ewgi73%2B%2FCBS9yCmsv9OgAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAe6M62CYN3YH8uGXZMar4dIAAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAyn6Zuf8jZm9uhzraECARCAO2H0wreublk%2BIeTgsszukW1iStU3VjyTJrlHj6ftQANcTRi9Qu3DjGrpYYOZzDjVCYhRft%2FE5TzvQ4S4AgAAAAAMAAAQAAAAAAAAAAAAAAAAAEIV9Rm9yfs3gplQY6JKYXb%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADIlYaDfLm%2F1aaCbzssRrSILzXJGGUB9svb%2BeX4bhuHDugGb2ZJ5Zh9ZSTwKMz%2BTNk74yflrCSukgkACrERju05NYj0%3D&product=jira&product=confluence>
 
 ## Bonus write-ups
 
