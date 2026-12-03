@@ -83,7 +83,7 @@ Ask the agent *"what if we fix PAY-231 and the CVE?"* and it calls `simulate_rel
 
 **A pure, deterministic scoring engine.** Each finding \\( f \\) in category \\( c \\) earns the category's weight times a severity multiplier. Each category is capped, and the total is clamped to 100:
 
-$$\text{risk} = \min\left(100,\ \sum_{c} \min\left(\text{cap}_c,\ \sum_{f \in c} w_c \cdot m_{\text{sev}(f)}\right)\right)$$
+$$\text{risk} = \min\left(100,\; \sum_ {c} \min\left(\text{cap}_ c,\; \sum_ {f \in c} w_ c \cdot m_ {\text{sev}(f)}\right)\right)$$
 
 Gates (a critical blocker, a critical open vulnerability, a failed production deployment) force No-Go. Verdicts are evaluated in a fixed order, and too little evidence forces *Needs investigation* even when the score is low. Remediation impact is counterfactual: we re-score without each fix instead of subtracting its points, because caps make the arithmetic non-additive.
 
