@@ -8,6 +8,7 @@ import {
   parseDecision,
   parseIssueKey,
   parseMode,
+  parseAssessmentId,
   parseOptionalText,
   parseProjectKey,
   parseReferenceList,
@@ -74,7 +75,7 @@ export function createActionHandlers(factory: ServiceFactory): Record<string, Ac
     const p: ActionPayload = payload && typeof payload === 'object' ? payload : {};
     const identity: InvocationIdentity = {
       accountId: context?.principal?.accountId ?? context?.accountId,
-      cloudId: p.context?.cloudId ?? context?.cloudId,
+      cloudId: context?.cloudId,
       siteUrl: context?.siteUrl,
     };
     const service = factory(identity);
@@ -90,7 +91,7 @@ export function createActionHandlers(factory: ServiceFactory): Record<string, Ac
         const result = failure(error);
         const code = (result.error as ApiErrorBody).code;
         if (code === 'INTERNAL' || code === 'UPSTREAM') {
-          console.error(`[release-gatekeeper] action ${label} failed`, error instanceof Error ? `${error.name}: ${error.message}` : 'non-error thrown');
+          console.error(`[shipworthy] action ${label} failed`, error instanceof Error ? `${error.name}: ${error.message}` : 'non-error thrown');
         }
         return result;
       }
@@ -115,7 +116,7 @@ export function createActionHandlers(factory: ServiceFactory): Record<string, Ac
             : null,
           latestDecision: r.latestDecision ?? null,
         })),
-        guidance: 'Use a release id or name with the other Release Gatekeeper actions. lastAssessment is null when the release has never been assessed.',
+        guidance: 'Use a release id or name with the other Shipworthy actions. lastAssessment is null when the release has never been assessed.',
       };
     }),
 
@@ -173,7 +174,7 @@ export function createActionHandlers(factory: ServiceFactory): Record<string, Ac
       });
       return {
         ok: true,
-        source: 'Release Gatekeeper deterministic engine',
+        source: 'Shipworthy deterministic engine',
         dataSource: mode === 'demo' ? 'DEMO DATA (synthetic)' : 'Live data',
         release: { id: result.release.id, name: result.release.name },
         assessedAt: result.assessedAt,
@@ -198,6 +199,7 @@ export function createActionHandlers(factory: ServiceFactory): Record<string, Ac
         decision: parseDecision(p.decision),
         justification: typeof p.justification === 'string' ? p.justification : '',
         channel: 'agent-action',
+        expectedAssessmentId: parseAssessmentId(p.expectedAssessmentId),
       });
       return {
         ok: true,

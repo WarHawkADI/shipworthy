@@ -8,7 +8,7 @@
 - [x] Forge KVS storage: per-user cache, append-only decision audit, settings
 - [x] Custom UI: dashboard, release detail (6 tabs), issue panel, how-it-works, settings, empty/loading/error states
 - [x] Rovo agent, `release-readiness-audit` skill, 7 actions, `rovo:mcp`
-- [x] 209 tests (unit, integration, security, UI); lint; typecheck; offline manifest validation; Forge bundle check; security scan
+- [x] 247 tests (unit, integration, security, UI); lint; typecheck; offline manifest validation; Forge bundle check; security scan
 - [x] Documentation, demo script, Devpost draft
 - [x] Optional live sandbox seeding script (`npm run seed:sandbox`, dry run by default)
 - [x] Path to Go (projected verdict per plan step) and what-if simulation in the UI, Rovo and MCP (`simulate_release_fixes`)
@@ -16,8 +16,11 @@
 - [x] One-click readiness brief (Markdown for Confluence pages, Jira comments and pull requests)
 - [x] Per-request time budget, versioned and split storage, issue views robust to trimmed evidence
 - [x] Accessibility checks (axe-core) and CI workflow
+- [x] Optional evidence sources (admin policy), so live releases on sites without connected dev tools can reach Go
+- [x] Cross-platform tooling: lockfile in sync for `npm ci`, Windows-safe bundle check and security scan, `.env` support for helper scripts, `npm run preflight` and `npm run deploy:production`
 
 ## Needs owner credentials / tenant
+- [ ] Upgrade Node to ≥ 22.23.4 or ≥ 24.22.1 (Forge CLI 16 refuses Node 22.15), then `npm ci` and `npm run preflight`
 - [ ] `forge login` and `forge register` (real app ID in `manifest.yml`)
 - [ ] `forge lint`, then `forge deploy` and `forge install` on a Rovo-enabled demo site (`forge site provision`)
 - [ ] `forge eligibility` to confirm Runs on Atlassian eligibility (designed for it: no egress, no remotes, Forge storage only)
@@ -26,7 +29,7 @@
 - [ ] Live verification: MCP tools via Claude Code (enable tools in Atlassian Administration)
 - [ ] Register TWG persisted queries and set `TWG_QUERY_KEY_*` variables
 - [ ] Run `npm run seed:sandbox -- --apply` against a sandbox project and verify the live No-Go result (script written, not yet run live)
-- [ ] Production deploy and Sharing installation link
+- [ ] Production deploy and Sharing installation link, before 5 Jan 2027 (`app.rovo` deadline)
 - [ ] Record the 5-minute video, submit on Devpost before 22 Dec 2026 12:00 PT
 
 ## Before 5 Jan 2027

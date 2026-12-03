@@ -28,7 +28,7 @@ export interface LiveProviderOptions {
 const MAX_BLOCKER_LOOKUP = 50;
 
 function errorMessage(error: unknown): string {
-  if (isConsentError(error)) return 'Access needs your consent. Open Release Gatekeeper in Jira and allow access, then retry.';
+  if (isConsentError(error)) return 'Access needs your consent. Open Shipworthy in Jira and allow access, then retry.';
   if (error instanceof IntegrationError) return error.message;
   return error instanceof Error ? error.message : 'Unknown error';
 }
@@ -272,7 +272,7 @@ export class LiveContextProvider implements ContextProvider {
         sources: ['confluence'],
         fetchedAt,
         message: auth
-          ? 'Confluence is not connected for Release Gatekeeper on this site, or you cannot search it. Connect the app to Confluence to check runbooks.'
+          ? 'Confluence is not connected for Shipworthy on this site, or you cannot search it. Connect the app to Confluence to check runbooks.'
           : `Confluence search failed: ${errorMessage(error)}`,
       });
     }

@@ -39,6 +39,26 @@ const COMPACT_DELTA_ITEMS = 20;
 /** A stored assessment whose findings may be kept in separate part values. */
 interface StoredAssessment extends ReleaseAssessment {
   findingParts?: number;
+  findingPartRecordId?: string;
+  recordId?: string;
+  assessmentSummary?: AssessmentSummary;
+}
+
+interface CommittedAssessment {
+  key: string;
+  head: StoredAssessment;
+  assessment: ReleaseAssessment;
+  summary?: AssessmentSummary;
+}
+
+interface AssessmentCursor {
+  schemaVersion: typeof ASSESSMENT_SCHEMA_VERSION;
+  recordId: string;
+  assessmentId: string;
+  evidenceCollectedAt: string;
+  releaseId: string;
+  releaseName: string;
+  summary: AssessmentSummary;
 }
 
 function byteLength(value: unknown): number {
@@ -182,9 +202,28 @@ export class AssessmentRepository {
     return buildKey('assessment', scope.mode, scopeSegment(scope), projectKey, releaseId);
   }
 
-  /** Parts are addressed by assessment ID, so a head record is never combined with another assessment's parts. */
-  private partKey(scope: AssessmentScope, projectKey: string, releaseId: string, assessmentId: string, index: number): string {
-    return buildKey('assessment-part', scope.mode, scopeSegment(scope), projectKey, releaseId, assessmentId, String(index));
+  private headPrefix(scope: AssessmentScope, projectKey: string, releaseId?: string): string {
+    const base = releaseId
+      ? this.latestKey(scope, projectKey, releaseId)
+      : buildKey('assessment', scope.mode, scopeSegment(scope), projectKey);
+    return `${base}:`;
+  }
+
+  private headKey(scope: AssessmentScope, projectKey: string, releaseId: string, recordId: string): string {
+    return `${this.headPrefix(scope, projectKey, releaseId)}${recordId}`;
+  }
+
+  private currentKey(scope: AssessmentScope, projectKey: string, releaseId: string): string {
+    return buildKey('assessment-current', scope.mode, scopeSegment(scope), projectKey, releaseId);
+  }
+
+  private currentPrefix(scope: AssessmentScope, projectKey: string): string {
+    return `${buildKey('assessment-current', scope.mode, scopeSegment(scope), projectKey)}:`;
+  }
+
+  /** Parts are addressed by one unique record attempt, so retries cannot delete an earlier commit's parts. */
+  private partKey(scope: AssessmentScope, projectKey: string, releaseId: string, recordId: string, index: number): string {
+    return buildKey('assessment-part', scope.mode, scopeSegment(scope), projectKey, releaseId, recordId, String(index));
   }
 
   private summaryPrefix(scope: AssessmentScope, projectKey: string): string {
@@ -195,64 +234,254 @@ export class AssessmentRepository {
     return `${buildKey('history', scope.mode, scopeSegment(scope), projectKey, releaseId)}:`;
   }
 
-  async getLatest(scope: AssessmentScope, projectKey: string, releaseId: string): Promise<ReleaseAssessment | undefined> {
-    const head = await this.store.get<StoredAssessment>(this.latestKey(scope, projectKey, releaseId));
-    // Records written by an earlier version of the app lack newer fields; collect fresh evidence instead.
-    if (!head || head.schemaVersion !== ASSESSMENT_SCHEMA_VERSION) return undefined;
-    if (!head.findingParts) return head;
+  private async restore(
+    scope: AssessmentScope,
+    projectKey: string,
+    releaseId: string,
+    head: StoredAssessment,
+  ): Promise<ReleaseAssessment | undefined> {
+    if (head.schemaVersion !== ASSESSMENT_SCHEMA_VERSION) return undefined;
+    const { assessmentSummary: _summary, findingPartRecordId: _record, recordId: _headRecord, findingParts, ...base } = head;
+    const partRecordId = head.findingPartRecordId ?? head.recordId ?? head.assessmentId;
+    if (!findingParts) return base;
     const parts = await Promise.all(
-      Array.from({ length: head.findingParts }, (_, index) =>
-        this.store.get<Finding[]>(this.partKey(scope, projectKey, releaseId, head.assessmentId, index)),
+      Array.from({ length: findingParts }, (_, index) =>
+        this.store.get<Finding[]>(this.partKey(scope, projectKey, releaseId, partRecordId, index)),
       ),
     );
-    // A part is missing only when a concurrent save replaced this assessment; treat it as not cached.
     if (parts.some((part) => !part)) return undefined;
-    const { findingParts: _findingParts, ...assessment } = head;
-    return { ...assessment, findings: parts.flatMap((part) => part ?? []) };
+    return { ...base, findings: parts.flatMap((part) => part ?? []) };
+  }
+
+  private newer(a: StoredAssessment, b: StoredAssessment): number {
+    return (
+      b.freshness.evidenceCollectedAt.localeCompare(a.freshness.evidenceCollectedAt) ||
+      b.assessedAt.localeCompare(a.assessedAt) ||
+      b.assessmentId.localeCompare(a.assessmentId)
+    );
+  }
+
+  private async latestCommitted(scope: AssessmentScope, projectKey: string, releaseId: string): Promise<CommittedAssessment | undefined> {
+    const items = await listAll<StoredAssessment>(this.store, this.headPrefix(scope, projectKey, releaseId), 100);
+    const sorted = [...items].sort((a, b) => this.newer(a.value, b.value));
+    const cursor = await this.store.get<AssessmentCursor>(this.currentKey(scope, projectKey, releaseId));
+    if (cursor && cursor.schemaVersion === ASSESSMENT_SCHEMA_VERSION && sorted[0]) {
+      const pointed = sorted.find((item) => item.value.recordId === cursor.recordId);
+      if (
+        pointed &&
+        pointed.value.freshness.evidenceCollectedAt === sorted[0].value.freshness.evidenceCollectedAt &&
+        pointed.value.assessedAt === sorted[0].value.assessedAt
+      ) {
+        const assessment = await this.restore(scope, projectKey, releaseId, pointed.value);
+        if (assessment) return { key: pointed.key, head: pointed.value, assessment, summary: pointed.value.assessmentSummary };
+      }
+    }
+    for (const item of sorted) {
+      const assessment = await this.restore(scope, projectKey, releaseId, item.value);
+      if (assessment) return { key: item.key, head: item.value, assessment, summary: item.value.assessmentSummary };
+    }
+    return undefined;
+  }
+
+  async getLatest(scope: AssessmentScope, projectKey: string, releaseId: string): Promise<ReleaseAssessment | undefined> {
+    return (await this.latestCommitted(scope, projectKey, releaseId))?.assessment;
   }
 
   async save(scope: AssessmentScope, assessment: ReleaseAssessment, summary: AssessmentSummary): Promise<ReleaseAssessment> {
     const ttl = scope.mode === 'live' ? { ttlSeconds: LIVE_CACHE_TTL_SECONDS } : undefined;
-    const { projectKey, id: releaseId, name } = assessment.release;
-    const latestKey = this.latestKey(scope, projectKey, releaseId);
+    const { projectKey, id: releaseId } = assessment.release;
+    const recordId = globalThis.crypto.randomUUID();
+    const recordKey = this.headKey(scope, projectKey, releaseId, recordId);
     const limit = this.limits.valueBytes;
     const stored = fitForStorage(assessment, limit);
-    const previous = await this.store.get<StoredAssessment>(latestKey);
-    if (byteLength(stored) <= limit) {
-      await this.store.set(latestKey, stored, ttl);
-    } else {
-      const parts = splitFindings(stored.findings, limit);
-      const head: StoredAssessment = { ...stored, findings: [], findingParts: parts.length };
-      if (parts.length > this.limits.maxFindingParts || byteLength(head) > limit || parts.some((part) => byteLength(part) > limit)) {
-        throw tooLarge(assessment);
+    const writtenPartKeys: string[] = [];
+    try {
+      const completeHead: StoredAssessment = { ...stored, recordId, assessmentSummary: summary };
+      if (byteLength(completeHead) <= limit) {
+        await this.store.set(recordKey, completeHead, ttl);
+      } else {
+        const parts = splitFindings(stored.findings, limit);
+        const head: StoredAssessment = {
+          ...stored,
+          findings: [],
+          recordId,
+          findingPartRecordId: recordId,
+          findingParts: parts.length,
+          assessmentSummary: summary,
+        };
+        if (parts.length > this.limits.maxFindingParts || byteLength(head) > limit || parts.some((part) => byteLength(part) > limit)) {
+          throw tooLarge(assessment);
+        }
+        // All referenced parts exist before the unique head is published.
+        for (const [index, part] of parts.entries()) {
+          const key = this.partKey(scope, projectKey, releaseId, recordId, index);
+          await this.store.set(key, part, ttl);
+          writtenPartKeys.push(key);
+        }
+        await this.store.set(recordKey, head, ttl);
       }
-      // Parts are written before the head that references them, so readers never see a partial assessment.
-      for (const [index, part] of parts.entries()) {
-        await this.store.set(this.partKey(scope, projectKey, releaseId, stored.assessmentId, index), part, ttl);
+    } catch (error) {
+      for (const key of writtenPartKeys) {
+        try {
+          await this.store.delete(key);
+        } catch (cleanupError) {
+          console.error('[shipworthy] could not clean up an uncommitted assessment part', cleanupError);
+        }
       }
-      await this.store.set(latestKey, head, ttl);
+      throw error;
     }
-    if (previous?.findingParts && previous.assessmentId !== stored.assessmentId) {
-      for (let index = 0; index < previous.findingParts; index++) {
-        await this.store.delete(this.partKey(scope, projectKey, releaseId, previous.assessmentId, index));
+
+    try {
+      const cursor: AssessmentCursor = {
+        schemaVersion: ASSESSMENT_SCHEMA_VERSION,
+        recordId,
+        assessmentId: stored.assessmentId,
+        evidenceCollectedAt: stored.freshness.evidenceCollectedAt,
+        releaseId,
+        releaseName: stored.release.name,
+        summary,
+      };
+      await this.store.set(this.currentKey(scope, projectKey, releaseId), cursor, ttl);
+    } catch (cursorError) {
+      try {
+        await this.store.delete(recordKey);
+        for (const key of writtenPartKeys) await this.store.delete(key);
+      } catch (cleanupError) {
+        console.error('[shipworthy] could not remove an assessment whose cursor failed', cleanupError);
+      }
+      throw cursorError;
+    }
+
+    let committed = (await this.latestCommitted(scope, projectKey, releaseId)) ?? {
+      key: recordKey,
+      head: { ...stored, recordId, assessmentSummary: summary },
+      assessment: stored,
+      summary,
+    };
+    if (committed.assessment.assessmentId !== stored.assessmentId && committed.summary) {
+      try {
+        await this.store.set(
+          this.currentKey(scope, projectKey, releaseId),
+          {
+            schemaVersion: ASSESSMENT_SCHEMA_VERSION,
+            recordId: committed.head.recordId ?? committed.key,
+            assessmentId: committed.assessment.assessmentId,
+            evidenceCollectedAt: committed.assessment.freshness.evidenceCollectedAt,
+            releaseId,
+            releaseName: committed.assessment.release.name,
+            summary: committed.summary,
+          } satisfies AssessmentCursor,
+          ttl,
+        );
+      } catch (cursorError) {
+        console.error('[shipworthy] could not restore the authoritative recency cursor', cursorError);
       }
     }
-    const entry: ReleaseSummaryIndexEntry = { releaseId, releaseName: name, summary };
-    await this.store.set(`${this.summaryPrefix(scope, projectKey)}${releaseId}`, entry, ttl);
-    const historyPrefix = this.historyPrefix(scope, projectKey, releaseId);
-    // The digest keeps two assessments made in the same millisecond from overwriting each other.
-    await this.store.set(`${historyPrefix}${pad(new Date(assessment.assessedAt).getTime())}-${assessment.inputDigest.slice(0, 8)}`, summary, ttl);
-    const history = await listAll<AssessmentSummary>(this.store, historyPrefix, 200);
-    const excess = history.length - HISTORY_LIMIT;
-    if (excess > 0) {
-      for (const item of history.slice(0, excess)) await this.store.delete(item.key);
+
+    try {
+      const heads = await listAll<StoredAssessment>(this.store, this.headPrefix(scope, projectKey, releaseId), 100);
+      committed = (await this.latestCommitted(scope, projectKey, releaseId)) ?? committed;
+      const obsolete = [...heads]
+        .sort((a, b) => this.newer(a.value, b.value))
+        .filter(
+          (item) =>
+            item.key !== committed.key &&
+            (item.value.freshness.evidenceCollectedAt < committed.assessment.freshness.evidenceCollectedAt ||
+              item.value.assessmentId === committed.assessment.assessmentId),
+        );
+      for (const item of obsolete) {
+        // Delete the head first; a reader can never see a head whose parts have just been removed.
+        await this.store.delete(item.key);
+        for (let index = 0; index < (item.value.findingParts ?? 0); index++) {
+          await this.store.delete(
+            this.partKey(
+              scope,
+              projectKey,
+              releaseId,
+              item.value.findingPartRecordId ?? item.value.recordId ?? item.value.assessmentId,
+              index,
+            ),
+          );
+        }
+      }
+    } catch (cleanupError) {
+      console.error('[shipworthy] could not prune superseded assessment heads', cleanupError);
     }
-    return stored;
+
+    committed = (await this.latestCommitted(scope, projectKey, releaseId)) ?? committed;
+    try {
+      const committedSummary = committed.summary ?? (committed.assessment.assessmentId === assessment.assessmentId ? summary : undefined);
+      if (!committedSummary) return committed.assessment;
+      const entry: ReleaseSummaryIndexEntry = {
+        releaseId,
+        releaseName: committed.assessment.release.name,
+        summary: committedSummary,
+      };
+      await this.store.set(`${this.summaryPrefix(scope, projectKey)}${releaseId}`, entry, ttl);
+      const historyPrefix = this.historyPrefix(scope, projectKey, releaseId);
+      // The digest keeps two assessments made in the same millisecond from overwriting each other.
+      await this.store.set(
+        `${historyPrefix}${pad(new Date(committed.assessment.assessedAt).getTime())}-${committed.assessment.inputDigest.slice(0, 8)}`,
+        committedSummary,
+        ttl,
+      );
+      const history = await listAll<AssessmentSummary>(this.store, historyPrefix, 200);
+      const excess = history.length - HISTORY_LIMIT;
+      if (excess > 0) {
+        for (const item of history.slice(0, excess)) await this.store.delete(item.key);
+      }
+    } catch (indexError) {
+      // The head is already committed and authoritative. Indexes are rebuildable from future saves.
+      console.error('[shipworthy] assessment committed but its summary index update failed', indexError);
+    }
+    return committed.assessment;
   }
 
   async listSummaries(scope: AssessmentScope, projectKey: string): Promise<Map<string, ReleaseSummaryIndexEntry>> {
     const items = await listAll<ReleaseSummaryIndexEntry>(this.store, this.summaryPrefix(scope, projectKey), 300);
-    return new Map(items.map((i) => [i.value.releaseId, i.value]));
+    const summaries = new Map(items.map((i) => [i.value.releaseId, i.value]));
+    const cursors = await listAll<AssessmentCursor>(this.store, this.currentPrefix(scope, projectKey), 300);
+    const cursorByRelease = new Map<string, AssessmentCursor>();
+    for (const { value } of cursors) {
+      if (value.schemaVersion === ASSESSMENT_SCHEMA_VERSION) {
+        cursorByRelease.set(value.releaseId, value);
+      }
+    }
+    const heads = await listAll<StoredAssessment>(this.store, this.headPrefix(scope, projectKey), 1000);
+    const headsByRelease = new Map<string, StoredAssessment[]>();
+    for (const { value } of heads) {
+      if (value.schemaVersion !== ASSESSMENT_SCHEMA_VERSION || !value.assessmentSummary) continue;
+      const list = headsByRelease.get(value.release.id) ?? [];
+      list.push(value);
+      headsByRelease.set(value.release.id, list);
+    }
+    for (const [releaseId, candidates] of headsByRelease) {
+      const sorted = candidates.sort((a, b) => this.newer(a, b));
+      const cursor = cursorByRelease.get(releaseId);
+      const pointed = cursor ? sorted.find((head) => head.recordId === cursor.recordId) : undefined;
+      const head =
+        pointed &&
+        pointed.freshness.evidenceCollectedAt === sorted[0]?.freshness.evidenceCollectedAt &&
+        pointed.assessedAt === sorted[0]?.assessedAt
+          ? pointed
+          : sorted[0];
+      if (!head?.assessmentSummary) continue;
+      summaries.set(releaseId, {
+        releaseId,
+        releaseName: head.release.name,
+        summary: head.assessmentSummary,
+      });
+    }
+    for (const [releaseId, cursor] of cursorByRelease) {
+      if (!headsByRelease.has(releaseId)) {
+        summaries.set(releaseId, {
+          releaseId,
+          releaseName: cursor.releaseName,
+          summary: cursor.summary,
+        });
+      }
+    }
+    return summaries;
   }
 
   /** Oldest first. */
@@ -263,7 +492,7 @@ export class AssessmentRepository {
 
   async clearScope(scope: AssessmentScope): Promise<number> {
     let removed = 0;
-    for (const kind of ['assessment', 'assessment-part', 'summary', 'history']) {
+    for (const kind of ['assessment', 'assessment-current', 'assessment-part', 'summary', 'history']) {
       const prefix = `${buildKey(kind, scope.mode, scopeSegment(scope))}:`;
       for (const item of await listAll(this.store, prefix, 1000)) {
         await this.store.delete(item.key);

@@ -94,7 +94,7 @@ export function Dashboard({ boot, mode, onModeChange, onOpenRelease, onOpenHowIt
             <ShieldIcon size={22} />
           </div>
           <div>
-            <h1>Release Gatekeeper</h1>
+            <h1>Shipworthy</h1>
             <div className="rg-brand__subtitle">
               {projectName ? `${projectName} · ` : ''}Evidence-based Go/No-Go for every release
             </div>

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { CategoryCoverage, ReleaseAssessment } from '../../types';
 import { EVIDENCE_LABELS } from '../../lib/shared';
-import { formatDate, formatDateTime, relativeTime } from '../../lib/format';
+import { formatDate, formatDateTime, relativeTime, sentenceCase } from '../../lib/format';
 import { ExternalLink, IssueLink } from '../../components/Entities';
 import { SOURCE_LABEL } from '../../components/FindingCard';
 import { ChevronDownIcon, ChevronRightIcon } from '../../components/Icons';
@@ -19,8 +19,11 @@ function CoverageGrid({ coverage }: { coverage: CategoryCoverage[] }) {
       {coverage.map((c) => (
         <div key={c.category} className="rg-card rg-card--sunken" style={{ padding: 12 }}>
           <div className="rg-row rg-row--between">
-            <strong style={{ textTransform: 'capitalize' }}>{EVIDENCE_LABELS[c.category]}</strong>
-            <CoverageLozenge state={c.state} />
+            <strong>{sentenceCase(EVIDENCE_LABELS[c.category])}</strong>
+            <span className="rg-row" style={{ gap: 4 }}>
+              {c.optional ? <Lozenge tone="discovery">Optional</Lozenge> : null}
+              <CoverageLozenge state={c.state} />
+            </span>
           </div>
           <div className="rg-subtlest" style={{ marginTop: 4 }}>
             {c.itemCount} item{c.itemCount === 1 ? '' : 's'}
@@ -30,6 +33,11 @@ function CoverageGrid({ coverage }: { coverage: CategoryCoverage[] }) {
           {c.message ? (
             <p className="rg-small rg-muted" style={{ marginTop: 6 }}>
               {c.message}
+            </p>
+          ) : null}
+          {c.waived ? (
+            <p className="rg-small" style={{ marginTop: 6 }}>
+              Your policy marks this source as optional, so this gap does not lower coverage or confidence. The area is still unverified.
             </p>
           ) : null}
         </div>

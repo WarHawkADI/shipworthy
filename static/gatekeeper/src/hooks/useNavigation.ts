@@ -39,7 +39,12 @@ export function formatPath({ route, mode }: Location): string {
 }
 
 export function parsePath(pathname: string): Location | undefined {
-  const parts = pathname.split('/').filter(Boolean).map((p) => decodeURIComponent(p));
+  let parts: string[];
+  try {
+    parts = pathname.split('/').filter(Boolean).map((p) => decodeURIComponent(p));
+  } catch {
+    return undefined;
+  }
   const [modePart, page, a, b] = parts;
   if (modePart !== 'live' && modePart !== 'demo') return undefined;
   const mode: DataSourceMode = modePart;
@@ -60,6 +65,7 @@ export function parsePath(pathname: string): Location | undefined {
 export function useNavigation(initial: Location) {
   const [location, setLocation] = useState<Location>(initial);
   const historyRef = useRef<HistoryLike | null>(null);
+  const initialMode = initial.mode;
 
   useEffect(() => {
     let unlisten: (() => void) | undefined;
@@ -71,11 +77,11 @@ export function useNavigation(initial: Location) {
         const history = created as unknown as HistoryLike;
         historyRef.current = history;
         const parsed = parsePath(history.location.pathname);
-        if (parsed) setLocation(parsed);
+        setLocation(parsed ?? { mode: initialMode, route: { name: 'dashboard' } });
         unlisten = history.listen((update) => {
           const loc = (update as { location?: { pathname?: string } })?.location ?? (update as { pathname?: string });
           const next = loc?.pathname ? parsePath(loc.pathname) : undefined;
-          if (next) setLocation(next);
+          setLocation(next ?? { mode: initialMode, route: { name: 'dashboard' } });
         });
       })
       .catch(() => {
@@ -85,7 +91,7 @@ export function useNavigation(initial: Location) {
       cancelled = true;
       unlisten?.();
     };
-  }, []);
+  }, [initialMode]);
 
   const navigate = useCallback((next: Location) => {
     if (historyRef.current) {

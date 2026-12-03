@@ -1,7 +1,7 @@
 # Known limitations
 
 ## Not yet verified on a live site
-The app has not been deployed yet. Deployment requires the owner's Atlassian credentials (`forge login`). Everything is validated offline: the manifest with Atlassian's validator, the backend with the Forge CLI's bundler, and 209 automated tests. No live integration is claimed as working until it is exercised on a site (see INTEGRATION_STATUS.md).
+The app has not been deployed yet. Deployment requires the owner's Atlassian credentials (`forge login`). Everything is validated offline: the manifest with Atlassian's validator, the backend with the Forge CLI's bundler, and 247 automated tests. No live integration is claimed as working until it is exercised on a site (see INTEGRATION_STATUS.md).
 
 ## Platform limitations
 * **`app.rovo` metadata** is documented as required from **5 Jan 2027** for apps with `rovo:skill`/`rovo:mcp`. The current Forge CLI schema (`@forge/manifest` 13.9.1 and 13.10.0-next.3) rejects it. Add the following once the CLI accepts it, otherwise deployments after 5 Jan 2027 will be blocked:
@@ -35,5 +35,6 @@ The app has not been deployed yet. Deployment requires the owner's Atlassian cre
 * Very large assessments are stored in a shortened form: shorter evidence lists, shorter details for lower-ranked findings, and the top 20 remediation steps. They may also be split across several storage values. Scores, findings and contributions are never dropped. A release that would need more than 12 extra values (roughly several thousand findings) is rejected with a "split the release" message.
 
 ## Development environment notes
-* The Forge CLI 16 requires Node ≥ 22.23.4. This machine has 22.23.3, so a checksum-verified portable Node 22.23.5 lives in `.tools/` (git-ignored) for running the CLI.
+* The Forge CLI 16 refuses to start on Node older than 22.23.4 (or 24.22.1). Tests and builds run on any Node 22, but deploying needs a newer one. `npm run preflight` checks this, the app registration, the UI build and the Forge login, and prints the fix for each.
+* All `npm run` scripts work on Windows, macOS and Linux. Helper scripts read credentials from a git-ignored `.env` file, so no shell-specific syntax is needed.
 * TypeScript is pinned to 6.0.x because typescript-eslint does not support TypeScript 7 yet.

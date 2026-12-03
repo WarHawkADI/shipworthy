@@ -83,6 +83,28 @@ describe('Teamwork Graph client', () => {
     expect(calls).toBe(1);
     expect(sleeps).toEqual([]);
   });
+
+  it('stops Relay pagination when the first page exhausts the invocation budget', async () => {
+    let remaining = 10_000;
+    const fetcher = new FakeFetcher({
+      twg: () => {
+        remaining = 0;
+        return jsonResponse(200, {
+          data: {
+            jiraWorkItemLinkedExternalPullRequests: connection([{ id: 'pr-1' }], true, 'next'),
+          },
+        });
+      },
+    });
+    const client = new TeamworkGraphClient(fetcher, { ...noWaitRetry(), remainingMs: () => remaining });
+    const result = await client.collectConnection<{ id: string }>(
+      PULL_REQUESTS_QUERY,
+      { id: 'ari' },
+      'jiraWorkItemLinkedExternalPullRequests',
+    );
+    expect(result).toMatchObject({ nodes: [{ id: 'pr-1' }], truncated: true });
+    expect(fetcher.calls).toHaveLength(1);
+  });
 });
 
 describe('Teamwork Graph collector', () => {

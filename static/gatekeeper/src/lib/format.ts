@@ -108,6 +108,11 @@ export function confidenceTone(score: number): 'success' | 'warning' | 'danger' 
   return 'danger';
 }
 
+/** Sentence case, as in Atlassian's design language: "runbooks and documentation" → "Runbooks and documentation". */
+export function sentenceCase(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 export function pluralize(count: number, singular: string, plural = `${singular}s`): string {
   return `${count} ${count === 1 ? singular : plural}`;
 }

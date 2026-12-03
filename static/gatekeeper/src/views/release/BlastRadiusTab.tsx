@@ -85,6 +85,22 @@ export function BlastRadiusTab({ assessment }: { assessment: ReleaseAssessment }
   const realComponents = map.components.filter((c) => !c.placeholder).length;
   const status = assessment.readiness.status;
   const labelAll = map.issues.length <= ALWAYS_LABEL_UP_TO;
+  const nodeLabel = (id: string) => {
+    if (id === 'release') return assessment.release.name;
+    const [kind, key] = id.split(':', 2);
+    if (kind === 'component') return key ?? id;
+    if (kind === 'issue' || kind === 'blocker') return key ?? id;
+    return id;
+  };
+  const relationships = map.edges.map((edge) => {
+    const from = nodeLabel(edge.ends[0]);
+    const to = nodeLabel(edge.ends[1]);
+    return edge.kind === 'blocker'
+      ? `${from} blocks ${to}.`
+      : edge.kind === 'component'
+        ? `${from} affects ${to}.`
+        : `${to} changes ${from}.`;
+  });
 
   return (
     <div className="rg-stack">
@@ -240,6 +256,75 @@ export function BlastRadiusTab({ assessment }: { assessment: ReleaseAssessment }
           Open blocker outside the release; dashed arrows point at the work items it blocks
         </li>
       </ul>
+      <details className="rg-card rg-map__text-view">
+        <summary>Explore this blast radius as a text list</summary>
+        <section aria-label="Blast radius text details" className="rg-stack">
+          <div>
+            <h3>Release</h3>
+            <p>
+              {assessment.release.name}: {STATUS_LABEL[status]}, risk {assessment.score} ({assessment.riskLevel}).
+            </p>
+          </div>
+          <div>
+            <h3>Impacted components</h3>
+            <ul>
+              {map.components.map((component) => (
+                <li key={component.name}>
+                  <strong>{component.name}</strong> — health {component.health}
+                  {component.owner ? `, owner ${component.owner}` : ', owner not identified'}; {component.issueCount} mapped work item
+                  {component.issueCount === 1 ? '' : 's'} and {component.openRisks} open risk{component.openRisks === 1 ? '' : 's'}.
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div>
+            <h3>Work items</h3>
+            <ul>
+              {map.issues.map((issue) => (
+                <li key={issue.key}>
+                  <button
+                    type="button"
+                    className="rg-button rg-button--subtle rg-button--small"
+                    onClick={() => nav.openIssue(issue.key)}
+                    aria-label={`Open ${issueDescription(issue)}`}
+                  >
+                    {issue.key}
+                  </button>{' '}
+                  <span>{issueDescription(issue)}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+          {map.blockers.length > 0 ? (
+            <div>
+              <h3>Open blockers outside this release</h3>
+              <ul>
+                {map.blockers.map((blocker) => (
+                  <li key={blocker.key}>
+                    <button
+                      type="button"
+                      className="rg-button rg-button--subtle rg-button--small"
+                      onClick={() => nav.openIssue(blocker.key)}
+                    >
+                      {blocker.key}
+                    </button>{' '}
+                    {blocker.summary} · {blocker.status}
+                    {blocker.owner ? ` · owner ${blocker.owner}` : ''} · blocks {blocker.targets.join(', ')}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          <div>
+            <h3>Relationships</h3>
+            <ul>
+              {relationships.map((relationship, index) => (
+                <li key={`${relationship}-${index}`}>{relationship}</li>
+              ))}
+            </ul>
+          </div>
+        </section>
+      </details>
     </div>
   );
 }

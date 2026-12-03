@@ -14,7 +14,7 @@ import type { AffectedEntity, Finding, FindingKind, RiskCategory } from '../mode
 import type { ScoringPolicy } from '../models/policy';
 import { daysBetween, describeAge, minutesBetween, parseDate } from '../utils/time';
 import { listOf, plural, sortStrings, truncate, uniq } from '../utils/text';
-import { maxSeverity } from './policy';
+import { isWaivedEvidence, maxSeverity } from './policy';
 
 /** A finding before scoring assigns points, contribution and gating. */
 export type DraftFinding = Omit<Finding, 'points' | 'contribution' | 'gating'>;
@@ -554,6 +554,8 @@ function evidenceFindings(rc: RuleContext): DraftFinding[] {
   for (const category of EVIDENCE_CATEGORIES) {
     const cov = rc.coverage.get(category);
     if (!cov) continue;
+    // Optional by policy: a source the team does not use is shown as such on the evidence tab, not raised as a gap.
+    if (isWaivedEvidence(category, cov.state, rc.policy)) continue;
     const label = EVIDENCE_LABELS[category];
     const provenance: Provenance[] = cov.sources.map((s) => ({ source: s, fetchedAt: cov.fetchedAt ?? rc.context.collectedAt }));
     const entity: AffectedEntity = { type: 'evidence', key: category, label: capitalize(label), status: cov.state };
@@ -564,7 +566,7 @@ function evidenceFindings(rc: RuleContext): DraftFinding[] {
         category: 'missing_evidence',
         severity: EVIDENCE_GAP_SEVERITY[category],
         title: `${capitalize(label)} could not be checked`,
-        discovered: cov.message ?? `Release Gatekeeper could not collect ${label} for ${rc.releaseName}.`,
+        discovered: cov.message ?? `Shipworthy could not collect ${label} for ${rc.releaseName}.`,
         whyItMatters:
           'Missing data is not proof of safety: risks in this area cannot be ruled out, so confidence in the verdict is reduced.',
         nextStep:

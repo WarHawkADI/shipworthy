@@ -1,6 +1,6 @@
 # Research log
 
-All findings below were verified against official Atlassian documentation, the published `@forge/*` npm packages and the Codegeist 2026 rules. Research date: **30 November 2026**. Where something could not be verified it is marked **UNVERIFIED** and the implementation does not depend on it.
+All findings below were verified against official Atlassian documentation, the published `@forge/*` npm packages and the Codegeist 2026 rules. Initial research: **30 November 2026**. Competition scope, deadline and prize tracks were revalidated on **2 December 2026** against Atlassian's [official Codegeist announcement](https://community.developer.atlassian.com/t/heads-up-developers-codegeist-2026-is-officially-open/103506). Where something could not be verified it is marked **UNVERIFIED** and the implementation does not depend on it.
 
 ## Codegeist 2026 (competition)
 

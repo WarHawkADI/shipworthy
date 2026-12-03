@@ -10,7 +10,7 @@ All tools run as the current user, so results respect that user's Jira, Confluen
 | `check_runbook_freshness` | Runbook coverage and staleness per component | `release` | `projectKey`, `component`, `dataSource` |
 | `get_issue_release_risk` | One work item's risk contribution and context | `issueKey` (or current work item) | `dataSource` |
 | `simulate_release_fixes` | Deterministic what-if: projected score and verdict if the listed fixes were done (records nothing) | `release`, `fixes` (comma-separated finding ids, work item keys, CVE ids or component names) | `projectKey`, `dataSource` |
-| `record_release_decision` | Append a Go/No-Go decision to the audit trail | `release`, `decision` (`GO`/`NO_GO`), `justification` (≥10 chars) | `projectKey`, `dataSource` |
+| `record_release_decision` | Append a Go/No-Go decision to the audit trail | `release`, `decision` (`GO`/`NO_GO`), `justification` (≥10 chars) | `projectKey`, `dataSource`, `expectedAssessmentId` |
 
 `release` accepts a version name (`v2.4.0` or `2.4.0`) or a numeric Jira version id.
 

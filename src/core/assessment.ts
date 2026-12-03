@@ -24,6 +24,7 @@ export interface AssessOptions {
   policy?: ScoringPolicy;
   /** Evaluation time. Defaults to the context collection time for reproducibility. */
   now?: Date;
+  evidenceConfigVersion?: string;
 }
 
 const ENTITY_LIMITS = {
@@ -130,13 +131,19 @@ export function assessRelease(context: ReleaseContext, options: AssessOptions = 
   });
   const warnings = [...normalized.warnings];
   const entities = trimEntities(normalized, warnings);
-  const inputDigest = digestOf({ policy: policy.version, context: stripVolatile({ ...normalized, warnings: [] }) });
+  const evidenceConfigVersion = options.evidenceConfigVersion ?? 'default';
+  const inputDigest = digestOf({
+    policy: policy.version,
+    evidenceConfigVersion,
+    context: stripVolatile({ ...normalized, warnings: [] }),
+  });
 
   return {
     schemaVersion: ASSESSMENT_SCHEMA_VERSION,
     assessmentId: `${normalized.mode}-${normalized.release.id}-${now.getTime().toString(36)}-${inputDigest.slice(0, 8)}`,
     engineVersion: ENGINE_VERSION,
     policyVersion: policy.version,
+    evidenceConfigVersion,
     mode: normalized.mode,
     release: normalized.release,
     assessedAt: now.toISOString(),
@@ -180,22 +187,24 @@ export function refreshAssessment(
   policy: ScoringPolicy = DEFAULT_POLICY,
 ): ReleaseAssessment {
   const freshness = computeFreshness(assessment.freshness.evidenceCollectedAt, now, policy);
-  const confidence = computeConfidence(assessment.coverage, freshness, policy);
+  // Re-derived so coverage, confidence and the verdict always follow the same policy (identical when it is unchanged).
+  const coverage = computeCoverage(assessment.coverage.categories, policy);
+  const confidence = computeConfidence(coverage, freshness, policy);
   const readiness = determineReadiness({
     findings: assessment.findings,
     score: assessment.score,
     riskLevel: assessment.riskLevel,
     confidence,
-    coverage: assessment.coverage,
+    coverage,
     issueCount: assessment.stats.issueCount,
     policy,
   });
   const recommendations = withRemediationPath(
     assessment.recommendations,
-    { findings: assessment.findings, confidence, coverage: assessment.coverage, issueCount: assessment.stats.issueCount },
+    { findings: assessment.findings, confidence, coverage, issueCount: assessment.stats.issueCount },
     policy,
   );
-  return { ...assessment, freshness, confidence, readiness, recommendations };
+  return { ...assessment, coverage, freshness, confidence, readiness, recommendations };
 }
 
 const CATEGORY_NOUN: Record<RiskCategory, [string, string]> = {
@@ -244,6 +253,8 @@ export function summarizeAssessment(a: ReleaseAssessment): AssessmentSummary {
   return {
     assessmentId: a.assessmentId,
     assessedAt: a.assessedAt,
+    policyVersion: a.policyVersion,
+    evidenceConfigVersion: a.evidenceConfigVersion,
     mode: a.mode,
     score: a.score,
     riskLevel: a.riskLevel,

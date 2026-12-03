@@ -7,7 +7,7 @@
  *  - no dynamic code execution or raw HTML injection in the UI
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { extname, join, relative } from 'node:path';
+import { extname, join, relative, sep } from 'node:path';
 
 const root = process.cwd();
 const IGNORED_DIRS = new Set(['node_modules', '.git', '.tools', 'build', '.preview-build', 'coverage', '.forge']);
@@ -38,7 +38,8 @@ const SECRET_PATTERNS = [
 const problems = [];
 const files = walk(root);
 for (const file of files) {
-  const rel = relative(root, file);
+  // Forward slashes on every OS, so the path rules below also apply on Windows.
+  const rel = relative(root, file).split(sep).join('/');
   if (rel === 'scripts/security-scan.mjs') continue;
   const text = readFileSync(file, 'utf8');
   for (const [pattern, label] of SECRET_PATTERNS) {

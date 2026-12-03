@@ -3,6 +3,7 @@ import type { GatekeeperService } from '../service/gatekeeper-service';
 import { toResult } from '../security/result';
 import {
   asPayload,
+  parseAssessmentId,
   parseBoolean,
   parseDecision,
   parseIssueKey,
@@ -108,6 +109,7 @@ export function createResolverHandlers(factory: ServiceFactory): Record<string, 
           decision: parseDecision(p.decision),
           justification: typeof p.justification === 'string' ? p.justification : '',
           channel: 'jira-ui',
+          expectedAssessmentId: parseAssessmentId(p.expectedAssessmentId),
         });
       }, 'recordDecision'),
 

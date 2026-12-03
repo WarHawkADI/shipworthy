@@ -1,155 +1,292 @@
-# Blast-Radius Release Gatekeeper
+<div align="center">
 
-**Know whether a Jira release is safe to ship, from the engineering context you already have.**
+<img src="static/gatekeeper/public/icon.svg" width="64" height="64" alt="" />
 
-Release Gatekeeper is an Atlassian Forge app. It assesses every Jira release (fix version) against connected engineering context: blocking dependencies, pull requests, builds, deployments, vulnerabilities, component ownership and health, and runbooks. It returns a **deterministic 0–100 risk score**, an explainable **Go/No-Go** recommendation, a **blast-radius map** of what the release touches, and a remediation plan that shows the **path to Go**. It also answers **what-if questions** ("what if we fix PAY-231 and the CVE?") by re-scoring with the same engine. The same engine powers the Jira UI, a **Rovo agent and skill**, and **MCP tools** for Claude Code and Cursor. Decisions are recorded in an append-only audit trail.
+# Shipworthy
 
-> Built for Codegeist 2026 · Apps for Software Teams. Runs entirely on Atlassian Forge: no external servers, no egress, read-only scopes.
+### Is this release worthy of shipping?
 
-## Screenshots
+**An evidence-bound Go/No-Go for every Jira release: its risk, its blast radius and the shortest path to Go.<br/>One deterministic engine, in Jira, in Rovo and in your IDE over MCP.**
 
-Taken from the built-in demo workspace in the local preview, which runs the same engine as the deployed app.
+![Built on Atlassian Forge](https://img.shields.io/badge/built_on-Atlassian_Forge-0C66E4)
+![Rovo agent and skill](https://img.shields.io/badge/Rovo-agent_%2B_skill-6E5DC6)
+![MCP server](https://img.shields.io/badge/MCP-7_tools-1F845A)
+![Teamwork Graph](https://img.shields.io/badge/Teamwork_Graph-API-0055CC)
+![247 automated tests](https://img.shields.io/badge/tests-247-1F845A)
+![MIT license](https://img.shields.io/badge/license-MIT-44546F)
 
-| Release dashboard | Release overview |
-|---|---|
-| ![Release dashboard with verdicts, risk scores, blockers, evidence coverage and confidence for every release](docs/images/dashboard.png) | ![Release v2.4.0: No-Go at risk 91, the three release-blocking risks, confidence, coverage, key signals, and the Copy brief, Record decision and Re-assess actions](docs/images/release-overview.png) |
-| **Blast-radius map** | **Path to Go and what-if** |
-| ![Blast-radius map: the release in the centre, components coloured by health, work items sized by risk, and the external blockers PAY-231 and PLAT-88](docs/images/blast-radius-map.png) | ![Path to Go: steps 1–3 reach Go with conditions and steps 1–5 reach Go; the what-if shows risk 91 → 23](docs/images/path-to-go.png) |
+[**Try it in two minutes**](#try-it-in-two-minutes) · [How it decides](#how-shipworthy-decides) · [Judge setup](docs/JUDGE_SETUP.md) · [Architecture](docs/ARCHITECTURE.md)
 
-## Features
+</div>
+
+![Release v2.4.0 in Shipworthy: No-Go at risk 91 (Critical) because of a critical CVE and two open blockers, with 100% confidence and evidence coverage, key signals, and the Copy brief, Record decision and Re-assess actions](docs/images/release-overview.png)
+
+<sub>Screenshots show the built-in demo workspace in the local preview, which runs the same engine as the deployed app.</sub>
+
+> Built for **Codegeist 2026 · Apps for Software Teams**. Runs entirely on Atlassian Forge: no external servers, no egress, read-only scopes, and every product read made as the signed-in user.
+
+## Why
+
+Every release ends with the same question: *is it safe to ship?* The answer is scattered across blocking links, pull requests, pipelines, security scanners, service ownership and runbooks. Teams settle it in a meeting, with a checklist nobody maintains. AI summaries make it worse in quieter ways: they do arithmetic nobody can check, they read a disconnected integration as "nothing wrong", and they let "if we fix this" sound like "it is fixed".
+
+Shipworthy reads the engineering context your teams already connect to Jira and turns it into a decision you can defend.
+
+## What it does
 
 | | |
 |---|---|
-| **Release dashboard** (Jira project page) | Every release with verdict, risk score and level, blockers, evidence coverage, confidence, last assessment and latest decision. Search, verdict filters, include-released toggle, refresh, "assess all", onboarding |
-| **Release detail** | Gauge, verdict and reasons, confidence, coverage, freshness, risk trend, "what changed" delta, key signals. Tabs: **Findings** (confirmed blockers / potential risks / evidence gaps), **Blast radius**, **Remediation plan**, **Evidence** (coverage per source plus every work item, link, PR, deployment, build, vulnerability, component and runbook), **Score breakdown**, **Decisions** |
-| **Blast-radius map** | An interactive map of the release: impacted components (coloured by health), work items (sized by their share of the risk, outlined by their worst finding) and open blockers reaching in from outside the release. Keyboard accessible; select a work item to see its risk |
-| **Path to Go and what-if** | Each remediation step shows the projected score and verdict once it and all earlier steps are done, for example "steps 1–3 reach Go with conditions, steps 1–5 reach Go". Tick any steps for a live what-if, computed by the same engine with today's evidence. Caps are respected because every step is re-scored |
-| **Shareable brief** | **Copy brief** puts a Markdown summary on the clipboard: verdict, score, blockers, path to Go, next steps with owners and projected scores, and the latest decision, judged against the assessment it was made on. Paste it into a Confluence page, a Jira comment or a pull request; their editors render the Markdown. The engine builds it from the assessment on screen, so it says exactly what the page says. Titles, names and justifications are escaped, so third-party text cannot add disguised links, images, HTML or headings |
-| **Explainable findings** | Each finding states what was discovered, why it matters, which entities are affected and the next step, with provenance and points |
-| **Issue panel** | A work item's contribution to its release's risk (points, share, rank), its findings, blocking relationships, components and linked PRs, deployments, builds and vulnerabilities |
-| **Deterministic scoring** | Explicit weights, severity multipliers, per-category caps, gates, cross-source de-duplication, confidence, evidence coverage and freshness. Missing data is never treated as safe |
-| **Go/No-Go audit** | Record Go or No-Go with a justification. Entries are append-only, keep the actor, time, channel (Jira or agent) and assessment snapshot, and flag overrides of the recommendation |
-| **Rovo** | *Release Gatekeeper* agent plus the `release-readiness-audit` skill, backed by seven deterministic actions, including a what-if simulator. Asked for something to share, the agent returns a brief in the same format as **Copy brief**, built by the same code |
-| **MCP** | `rovo:mcp` server exposing `analyze_release_blast_radius`, `get_release_readiness_report`, `simulate_release_fixes`, `check_runbook_freshness`, `record_release_decision`, `list_releases`, `get_issue_release_risk` |
-| **Built for production** | Per-request time budget keeps every request inside Forge limits; slow or rate-limited sources degrade to partial evidence instead of failing. Versioned storage splits very large assessments across values. WCAG checks with axe-core, and CI on every push |
-| **Demo workspace** | A synthetic, clearly labelled Payments Platform project: v2.4.0 is **No-Go**, v2.5.0 is **Go**. Includes one-click simulated remediation and reset |
+| **Go/No-Go verdict** | A deterministic 0–100 risk score and one of four verdicts (**Go**, **Go with conditions**, **Needs investigation**, **No-Go**), shown with confidence, evidence coverage and freshness |
+| **Explainable findings** | Every point is traceable: what was found, why it matters, what is affected, the next step, the source and the points it adds |
+| **Blast radius** | An interactive map of everything the release touches and of the blockers reaching in from outside it, with an equivalent keyboard-accessible text view |
+| **Path to Go and what-if** | A remediation plan ordered by exact score reduction, the projected verdict after each step, and a live what-if that re-scores any set of fixes |
+| **Work-item risk** | A Jira issue panel that shows each work item's share of its release's risk |
+| **Decisions with an audit trail** | Go or No-Go with a justification, append-only, bound to the exact assessment that was reviewed |
+| **Readiness brief** | One click copies a Markdown brief (verdict, blockers, path to Go, owners, decision) for a Confluence page, a Jira comment or a pull request |
 
-## Architecture
+It checks open blocking dependencies, unmerged pull requests, failed builds and deployments, vulnerabilities, component ownership and health, missing or stale runbooks, unfinished scope and missing evidence.
 
+## Five guarantees
+
+A dashboard shows a number. A release decision has to hold up afterwards. These five rules are what make the difference, and each one is enforced in code:
+
+| | Guarantee | How it is enforced |
+|---|---|---|
+| 1 | **Same evidence, same score, everywhere** | One pure engine ([`src/core`](src/core)) sits behind the Jira UI, the Rovo agent and the MCP tools. [A test](test/actions/actions.test.ts) asserts that all three report the same score |
+| 2 | **Missing evidence never looks safe** | Every source reports *complete*, *nothing linked*, *partial*, *not configured*, *unavailable* or *error*. Gaps lower confidence, and too little evidence forces **Needs investigation** even when the score is low. A source an admin marks as optional stops lowering confidence but is still shown as unverified |
+| 3 | **A projection is never a verdict** | Path to Go and what-if re-score with the same engine, caps included, and are labelled as projections on today's evidence. Only a re-assessment changes the verdict |
+| 4 | **A decision is bound to what was reviewed** | If the score, verdict or evidence changes while the decision form is open, the server rejects the decision and asks for a review of the new assessment |
+| 5 | **The AI explains; it never calculates** | The agent may only state numbers returned by the app's actions, must label demo data, and records a decision only on the user's explicit words |
+
+## Tour
+
+### Every release at a glance
+
+![Shipworthy release dashboard: v2.4.0 is No-Go with risk 91 Critical and 3 blockers; v2.5.0 is Go with risk 4 Low; both at 100% evidence coverage and confidence](docs/images/dashboard.png)
+
+### Findings that show their work
+
+![A confirmed blocker: critical vulnerability CVE-2026-31337 in refunds-api, with what was found, why it matters, the affected entities, the next step, its source and +28 points](docs/images/findings.png)
+
+### Blast radius
+
+![Blast-radius map of v2.4.0: the release at the centre with risk 91, four components coloured by health, twelve work items sized by their share of the risk, and the external blockers PLAT-88 and PAY-231 shown as red diamonds](docs/images/blast-radius-map.png)
+
+Components are coloured by health, work items are sized by their share of the risk, and the red diamonds are open blockers outside the release. Hover or focus a node to trace its connections, or select a work item to open its risk view.
+
+### Path to Go and what-if
+
+![Path to Go: steps 1–3 reach Go with conditions at projected risk 23 and steps 1–5 reach Go at projected risk 5; with steps 1–3 selected the what-if shows risk 91 → 23, No-Go → Go with conditions](docs/images/path-to-go.png)
+
+Steps 1–3 reach **Go with conditions** (91 → 23) and steps 1–5 reach **Go**. Every step is re-scored cumulatively, so per-category caps hold: fixing both capped blockers removes more than their individual reductions added together.
+
+### Risk on every work item
+
+<table>
+<tr>
+<td width="400"><img src="docs/images/issue-panel.png" width="380" alt="Release risk issue panel for PAY-201: +33.1 points, 36% of release risk, rank 1 of 9 work items, with its three risks, blocking relationships, impacted component and engineering context" /></td>
+<td>
+
+The **Release risk** issue panel tells anyone working on `PAY-201` that it adds **33.1 points**, **36%** of v2.4.0's risk, and ranks **1st of 9** work items, and why: an open blocker, an unmerged pull request and a critical CVE.
+
+Release risk stops being one manager's spreadsheet and becomes a signal on every work item.
+
+</td>
+</tr>
+</table>
+
+## One engine, three ways in
+
+| Surface | Forge modules | What you get |
+|---|---|---|
+| **Jira** | `jira:projectPage`, `jira:issuePanel` | Release dashboard, release detail with six tabs, the issue panel and admin policy settings |
+| **Rovo** | `rovo:agent`, `rovo:skill`, `action` | The *Shipworthy* agent and the `release-readiness-audit` skill, backed by seven deterministic actions |
+| **MCP** | `rovo:mcp` | The same seven tools in Claude Code, Cursor or any MCP client, run with the caller's permissions |
+
+| Tool | Answers |
+|---|---|
+| `list_releases` | Which releases exist and how each one last scored |
+| `analyze_release_blast_radius` | Fresh evidence, score, verdict, blockers, impacted components and work items ranked by risk |
+| `get_release_readiness_report` | The full report: verdict, findings, score breakdown, plan, trend and decisions |
+| `simulate_release_fixes` | What-if: re-scores any set of fixes with the same engine and records nothing |
+| `check_runbook_freshness` | Missing or stale runbooks for each changed component |
+| `get_issue_release_risk` | One work item's contribution to its release's risk |
+| `record_release_decision` | An append-only Go/No-Go with justification, only when the user explicitly asks |
+
+Ask the Rovo agent *"What if we fix PAY-231 and the CVE?"* and it calls `simulate_release_fixes`: v2.4.0 goes from 91 to 45 and stays **No-Go**, because PLAT-88 still blocks PAY-202. Those are the same numbers as step 2 of the remediation plan on the Jira page, because they come from the same engine.
+
+Connect Claude Code with `claude mcp add --transport http shipworthy https://mcp.atlassian.com/forge/<APP_ID_UUID>`, then run `/mcp`. Cursor and other clients: [docs/JUDGE_SETUP.md](docs/JUDGE_SETUP.md#4-mcp-from-claude-code-or-cursor-optional).
+
+## How Shipworthy decides
+
+1. Each finding earns `category weight × severity multiplier` points (critical 1.0, high 0.7, medium 0.4, low 0.15).
+2. Points are capped per category, then summed and clamped to 100.
+3. The verdict is evaluated in this order:
+   * **No-Go**: a gate fires (a critical blocking dependency, a critical open vulnerability, or a failed or rolled-back production deployment), or the score is 60 or more.
+   * **Needs investigation**: work items or dependencies could not be verified, or evidence coverage or confidence is below 60%.
+   * **Go with conditions**: any high-severity finding, or a score of 20 or more.
+   * **Go**: otherwise.
+
+<details>
+<summary><b>Category weights and caps</b></summary>
+
+| Category | Weight | Cap |
+|---|---|---|
+| Security vulnerabilities | 28 | 40 |
+| Open blocking dependencies | 22 | 40 |
+| Failed deployments and builds | 18 | 30 |
+| Unhealthy components | 14 | 20 |
+| Unmerged pull requests | 12 | 24 |
+| Unfinished release scope | 10 | 15 |
+| Missing runbooks | 10 | 15 |
+| Missing component ownership | 8 | 10 |
+| Stale documentation | 8 | 10 |
+| Missing evidence | 6 | 15 |
+
+Evidence coverage weights each source (work items 20, dependencies 15, pull requests 15, vulnerabilities 15, deployments 12, components 10, documentation 8, builds 5). Confidence combines evidence strength and freshness: *nothing linked* earns reduced credit, and evidence older than an hour, a day and a week is discounted to 90%, 75% and 50%.
+
+</details>
+
+Jira admins set the thresholds, the runbook label, the permission needed to record decisions and the **optional evidence sources** on **Shipworthy → How scoring works → Policy settings**. Each distinct policy gets its own version, recorded with every assessment, so earlier results stay reproducible.
+
+**Optional evidence sources.** With strict evidence rules, a team without CI connected to Jira could never reach Go. Lowering the confidence bar would hide every gap, so admins mark individual sources optional instead. Only *not configured* and *nothing linked* are waived. Anything the source reports still scores and gates, errors and partial results still count, and the waiver is versioned and shown on the Evidence tab, in the brief and to the agent ([TD-4a](docs/TECHNICAL_DECISIONS.md#td-4a-optional-evidence-sources-are-an-explicit-versioned-waiver)).
+
+The reasoning behind each rule: [docs/TECHNICAL_DECISIONS.md](docs/TECHNICAL_DECISIONS.md).
+
+## Built on Atlassian
+
+| Platform capability | How Shipworthy uses it |
+|---|---|
+| **Forge** (Node 22, arm64) | Two Jira modules, seven `action` modules and eight functions, plus a React 19 Custom UI. No external servers, no egress, read-only scopes |
+| **Teamwork Graph API** | Pull requests and deployments linked to each work item through curated queries; vulnerabilities and builds through persisted Cypher queries. Called as the user with granular `read:graph:*` scopes, with Relay pagination, handling of errors inside HTTP 200 responses, partial-result reporting and 429 back-off |
+| **Rovo** | An agent, a reusable skill (`SKILL.md` with reference files) and the seven actions |
+| **Atlassian MCP** | A `rovo:mcp` server over the same actions |
+| **Jira REST** | Versions, enhanced JQL search, issue links, components and permission checks |
+| **Confluence** | Runbook discovery with CQL, through the optional Confluence connection |
+| **Forge KVS** | An assessment cache versioned by policy and evidence configuration, the append-only decision audit and settings |
+
+Every product read uses `asUser()` and there is no `asApp()` fallback, so nobody sees evidence through Shipworthy that they could not open in Jira.
+
+```mermaid
+flowchart LR
+  JP[Jira project page] --> R[Resolvers]
+  IP[Jira issue panel] --> R
+  RA[Rovo agent and skill] --> A[Actions]
+  MCP[MCP clients] --> A
+  R --> S[Service layer]
+  A --> S
+  S --> E[Deterministic engine]
+  S --> K[(Forge KVS)]
+  S --> P[Context providers]
+  P --> D[Demo workspace]
+  P --> L[Live, as the user: Jira REST, Teamwork Graph, Confluence CQL]
 ```
-Jira project page ─┐
-Jira issue panel ──┤── resolvers ─┐
-Rovo agent/skill ──┤              ├── GatekeeperService ── deterministic engine (src/core)
-MCP clients ───────┘── actions ───┘          │
-                                             ├── Forge KVS (cache, audit trail, settings)
-                                             └── context providers
-                                                   ├── demo (synthetic, labelled)
-                                                   └── live, as the user: Jira REST · Teamwork Graph · Confluence CQL
-```
 
-Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · Decisions: [docs/TECHNICAL_DECISIONS.md](docs/TECHNICAL_DECISIONS.md) · Integration status: [docs/INTEGRATION_STATUS.md](docs/INTEGRATION_STATUS.md)
+## Try it in two minutes
 
-### How the score works
-`points = category weight × severity multiplier` → per-category cap → sum, clamped to 100. Gates (critical blocker, critical vulnerability, failed production deployment) force **No-Go**. Insufficient evidence (coverage or confidence below 60%, or work items/dependencies unverified) forces **Needs investigation** even if the score is low. Remediation impact and the path to Go are computed by re-scoring without the fixed findings, so caps are respected. Full policy: [docs/TECHNICAL_DECISIONS.md](docs/TECHNICAL_DECISIONS.md#td-2-transparent-capped-additive-scoring).
+**Judges** install from the link in the Devpost submission, then:
 
-## Prerequisites
+1. Open any Jira project, then **Apps → Shipworthy → Demo workspace → Assess 2 releases**. v2.4.0 is **No-Go (91)**, v2.5.0 is **Go (4)**.
+2. **Investigate** v2.4.0, open **Blast radius**, then **Remediation plan → Select steps 1–3** (91 → 23).
+3. In Rovo Chat pick **Shipworthy** and ask *"Is v2.4.0 in the demo workspace safe to deploy?"*, then *"What if we fix PAY-231 and the CVE?"*
+4. Switch to **Live data** in any project with versions to run the same engine on your own Jira.
 
-* Node.js **≥ 22.23.4** (Forge CLI 16 requirement). Node 22.23.3 can run tests and builds, but not the CLI.
-* An Atlassian account and a Jira Cloud site where you are an admin. For Rovo and MCP, use a site with Rovo, for example a Forge demo site (`forge site provision`).
-* Forge CLI: `npm install -g @forge/cli@latest` (also available locally as `npx forge`).
+The full walkthrough, including MCP, is in [docs/JUDGE_SETUP.md](docs/JUDGE_SETUP.md).
 
-## Install and run
+**No Atlassian site?** Run the real engine against the demo workspace in your browser:
 
 ```bash
 npm install
-npm run verify          # typecheck, lint, 209 tests, security scan, UI build, manifest validation, Forge bundle check
+npm run dev:ui          # http://localhost:5173/#/demo  (add ?module=panel for the issue panel)
 ```
 
-### Deploy
+## Deploy your own
+
+Requirements: Node **22.23.4+** or **24.22.1+** (needed by Forge CLI 16), and a Jira Cloud site where you are an admin. The Rovo agent and MCP need a site with Rovo, for example a Forge demo site (`npx forge site provision`).
 
 ```bash
-forge login                                  # or set FORGE_EMAIL / FORGE_API_TOKEN
-forge register "Release Gatekeeper"          # writes the real app.id into manifest.yml
-npm run build                                # builds the Custom UI into static/gatekeeper/build
-forge lint                                   # Atlassian's linter (needs a login, so it is not part of npm run verify)
-forge deploy                                 # development environment
-forge eligibility                            # confirms Runs on Atlassian eligibility (no egress, no remotes)
-forge install --site <your-site>.atlassian.net --product jira
-forge install --site <your-site>.atlassian.net --product confluence   # optional: runbook checks
+npm ci
+npm run preflight                   # checks Node, app registration, UI build and Forge login, and prints the fix for each
+npx forge login
+npx forge register "Shipworthy"     # writes the real app id into manifest.yml
+npm run build && npx forge deploy   # development environment
+npx forge install --site <your-site>.atlassian.net --product jira
+npx forge install --site <your-site>.atlassian.net --product confluence   # optional: runbook checks
 ```
 
-For a Rovo-enabled sandbox: `forge site provision`, then `forge install --demo-site`.
+For a shareable installation, run `npm run deploy:production` (preflight, build, production deploy) and create a **Sharing** link in the Developer console (app → Distribution). Deploy production before **5 Jan 2027**, when `app.rovo` metadata becomes mandatory for apps with Rovo skills or MCP and the current CLI cannot add it yet.
 
-For judges: `forge deploy -e production`, then create a **Sharing** installation link in the Developer console (app → Distribution).
+Policy settings, MCP tool exposure, the optional Teamwork Graph persisted queries and seeding a live sandbox project are covered in [docs/ADMIN_GUIDE.md](docs/ADMIN_GUIDE.md).
 
-### Configuration
+## Engineering quality
 
-* Policy settings (thresholds, runbook label, decision permission): **Release Gatekeeper → How scoring works → Policy settings** (Jira admins).
-* Optional Teamwork Graph persisted queries for vulnerabilities and builds: `npm run twg:queries`, then `forge variables set TWG_QUERY_KEY_VULNERABILITIES <key>` and `TWG_QUERY_KEY_BUILDS`.
-* Optional live sandbox data: `npm run seed:sandbox` (dry run; add `-- --apply` to create data in a Jira project you administer). Not yet run against a live site. See the admin guide.
-* Full guide: [docs/ADMIN_GUIDE.md](docs/ADMIN_GUIDE.md).
+`npm run verify` runs every check below. CI runs it on every push to `main` and on every pull request ([workflow](.github/workflows/ci.yml)).
 
-## Development
+| Check | Coverage |
+|---|---|
+| **247 automated tests** (Vitest) | Scoring scenarios, projections and caps, Jira, Teamwork Graph and Confluence adapters (pagination, 429 back-off, errors inside HTTP 200, exhausted time budgets, CQL injection, unsafe URLs), storage concurrency and failure modes, decision races, policy transitions, resolvers and actions, input validation, and the UI rendered in jsdom against the real engine |
+| **Accessibility** | axe-core WCAG 2.1 A/AA checks on the dashboard, every release tab, the what-if panel, the issue panel and the scoring explainer |
+| **Security scan** | Secrets, egress, `asApp` usage, unsafe HTML and read-only scopes |
+| **Atlassian's own tooling, offline** | The manifest is validated with `@forge/manifest`, and the backend is bundled with the Forge CLI's bundler |
+| **Types and lint** | Strict TypeScript and ESLint across the backend, the tests and the UI |
+
+Production hardening includes:
+
+* Caches are versioned by policy and evidence configuration, so a score can never be read under different rules.
+* Immutable assessment candidates and a recency cursor stop a slower collection from overwriting fresher evidence.
+* A per-invocation time budget degrades to partial evidence rather than a failed request.
+* Very large assessments are split across storage values by size.
+* Work item titles, names and justifications are escaped in the brief, so third-party text cannot add disguised links, images, HTML or headings.
+
+<details>
+<summary><b>Development commands and project layout</b></summary>
 
 ```bash
-npm run dev:ui          # browser preview at http://localhost:5173/#/demo (real engine and demo workspace, no Forge needed)
-                        # add ?module=panel for the issue panel
-npm test                # Vitest: backend (node) and UI (jsdom) projects
+npm test                     # Vitest: backend (node) and UI (jsdom) projects
 npm run lint && npm run typecheck
-npm run forge:bundle-check   # bundles src/ with the Forge CLI's own webpack/ts-loader bundler
-npm run manifest:validate    # validates manifest.yml with @forge/manifest (offline)
 npm run security:scan        # secrets, egress, asApp usage, unsafe HTML
+npm run manifest:validate    # validates manifest.yml with @forge/manifest (offline)
+npm run forge:bundle-check   # bundles src/ with the Forge CLI's own bundler
 ```
 
-Project layout:
-
-```
+```text
 src/core            deterministic engine (pure functions)
 src/models          shared data contracts
-src/integrations    demo + live context providers (Jira, Teamwork Graph, Confluence)
-src/service         GatekeeperService (single orchestration layer)
-src/storage         Forge KVS + in-memory stores, repositories
+src/integrations    demo and live context providers (Jira, Teamwork Graph, Confluence)
+src/service         the single orchestration layer
+src/storage         Forge KVS and in-memory stores
 src/security        validation, errors, access control
 src/resolvers       Custom UI resolver handlers
-src/actions         Rovo/MCP action handlers
+src/actions         Rovo and MCP action handlers
 static/gatekeeper   React Custom UI (Vite)
-rovo/               agent prompt and release-readiness-audit skill
+rovo/               agent prompt and the release-readiness-audit skill
 test/               backend tests; UI tests live next to the UI source
 ```
 
-## Testing
+The code keeps the project's working name in a few internal identifiers (`GatekeeperService`, `static/gatekeeper`, the `rg-` CSS prefix).
 
-209 automated tests, run in CI on every push ([.github/workflows/ci.yml](.github/workflows/ci.yml)):
+</details>
 
-* **Scoring scenarios**: critical vulnerability, blocking issues, multiple risks with caps and clamping, missing evidence, healthy release, remediation with delta, determinism under input reordering, cross-source de-duplication, time-based confidence decay.
-* **Unit tests**: confidence, coverage, recommendations (counterfactual impact with caps), path-to-Go and what-if projections (caps across steps, evidence gaps), the readiness brief, normalisation, hashing.
-* **Integration tests**: Jira, Teamwork Graph and Confluence adapters (pagination, errors in HTTP 200, partial data, 429 back-off, time budget, 403/404/500, unsafe URLs, CQL injection), storage (append-only audit, concurrent writers, per-user isolation, TTL, very large assessments split across values, older schema versions ignored), service (including work items added after the cached assessment), resolvers and actions (including one score across UI, Rovo and MCP).
-* **Security tests**: input validation, LLM-input handling, identity taken only from the platform context, no internal error leakage.
-* **UI tests** (jsdom against the real engine): loading, error, empty, assessment, remediation, path to Go and live what-if, blast-radius map with keyboard navigation, readiness brief (clipboard and manual fallback), decision history and override acknowledgement, score breakdown, issue panel.
-* **Accessibility**: axe-core WCAG 2.1 A/AA checks on the dashboard, every release tab, the what-if panel, the issue panel and the scoring explainer.
+## Documentation
 
-## Rovo setup
+| | |
+|---|---|
+| [Judge setup](docs/JUDGE_SETUP.md) | Installation and a full walkthrough of Jira, Rovo and MCP |
+| [Demo script](docs/DEMO_SCRIPT.md) | The five-minute video, scene by scene |
+| [Admin guide](docs/ADMIN_GUIDE.md) | Scopes, policy settings, MCP exposure, Teamwork Graph queries, sandbox seeding, data handling |
+| [Architecture](docs/ARCHITECTURE.md) | Layers, the assessment pipeline and trust boundaries |
+| [Technical decisions](docs/TECHNICAL_DECISIONS.md) | Why each rule and trade-off was chosen |
+| [Integration status](docs/INTEGRATION_STATUS.md) | What is verified offline and what still needs a live site |
+| [Known limitations](docs/KNOWN_LIMITATIONS.md) | Platform and product limits, stated plainly |
 
-The agent and skill ship with the app. On a Rovo-enabled site, open Rovo Chat and pick **Release Gatekeeper**. Try "Is v2.4.0 in the demo workspace safe to deploy?", then "What if we fix PAY-231 and the CVE?". Prompt: [rovo/agent/prompt.md](rovo/agent/prompt.md). Skill: [rovo/skills/release-readiness-audit/SKILL.md](rovo/skills/release-readiness-audit/SKILL.md).
+## Status and known limitations
 
-## MCP setup
+* Everything above is verified offline: the manifest with Atlassian's validator, the backend with the Forge CLI's bundler, and the 247 tests. **The app has not yet been deployed to a live site**, and live integrations stay marked as unverified in [docs/INTEGRATION_STATUS.md](docs/INTEGRATION_STATUS.md) until they have been exercised on one.
+* No supported API gives a Jira-installed Forge app per-component health, so component health is demonstrated with demo data. Live components report ownership only.
+* Teamwork Graph and Rovo MCP are in Preview. Vulnerabilities and builds need persisted queries registered by the app owner.
+* `app.rovo` metadata becomes mandatory on 5 Jan 2027, and the current Forge CLI rejects it.
 
-1. Admin: **Atlassian Administration → Apps → Sites → *site* → Connected apps → Release Gatekeeper → Tools**, and enable the tools (off by default).
-2. Claude Code: `claude mcp add --transport http release-gatekeeper https://mcp.atlassian.com/forge/<APP_ID_UUID>`, then `/mcp` to complete OAuth.
-3. Cursor (`.cursor/mcp.json`): `{ "mcpServers": { "release-gatekeeper": { "url": "https://mcp.atlassian.com/forge/<APP_ID_UUID>" } } }`
-
-Tools run with the calling user's permissions. See [docs/JUDGE_SETUP.md](docs/JUDGE_SETUP.md).
-
-## Judges and demo
-
-* Judge installation and walkthrough: [docs/JUDGE_SETUP.md](docs/JUDGE_SETUP.md)
-* 5-minute demo script: [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md)
-* Devpost copy and checklist: [docs/COMPETITION_SUBMISSION.md](docs/COMPETITION_SUBMISSION.md)
-
-## Known limitations
-
-Live component health is unavailable to a Jira-installed Forge app, so it is demonstrated with demo data. `app.rovo` metadata is blocked by the current CLI schema. Teamwork Graph and Rovo MCP are in Preview. The app has not yet been deployed to a live site. Full list: [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md).
+Full list: [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md).
 
 ## License
 
-MIT
+[MIT](LICENSE)

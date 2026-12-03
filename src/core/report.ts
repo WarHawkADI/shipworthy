@@ -36,7 +36,7 @@ function projectedStep(outcome: PathToGo['steps'][number] | undefined): AgentAss
  * relay these numbers verbatim; it must never recompute or invent a score.
  */
 export interface AgentAssessmentPayload {
-  source: 'Release Gatekeeper deterministic engine';
+  source: 'Shipworthy deterministic engine';
   dataSource: string;
   release: { id: string; name: string; projectKey: string; releaseDate?: string; released: boolean };
   verdict: { status: string; label: string; headline: string; reasons: string[] };
@@ -75,7 +75,17 @@ export interface AgentAssessmentPayload {
     projectedAfter?: { riskScore: number; riskLevel: string; verdict: string; remainingBlockers: number };
   }>;
   pathToGo: { stepsToGoWithConditions: number | null; stepsToGo: number | null; note: string };
-  evidence: Array<{ category: string; state: string; items: number; sources: string[]; note?: string }>;
+  evidence: Array<{
+    category: string;
+    state: string;
+    items: number;
+    sources: string[];
+    note?: string;
+    /** The scoring policy marks this source as optional. */
+    optional?: true;
+    /** Optional source with nothing linked or not configured: the gap does not lower coverage or confidence, but the area is still unverified. */
+    notCountedByPolicy?: true;
+  }>;
   impactedComponents: Array<{ name: string; health: string; owner?: string }>;
   scoreBreakdown: Array<{ category: string; points: number; cap: number; capApplied: boolean; findings: number }>;
   latestDecision?: { decision: string; decidedAt: string; by?: string; justification: string; overridesRecommendation: boolean };
@@ -96,7 +106,7 @@ export function toAgentPayload(
   const risky = assessment.findings.filter((f) => f.severity !== 'info');
   const latest = options.decisions?.[0];
   return {
-    source: 'Release Gatekeeper deterministic engine',
+    source: 'Shipworthy deterministic engine',
     dataSource: assessment.mode === 'demo' ? 'DEMO DATA (synthetic, clearly labelled; not from this site)' : 'Live data from this Atlassian site',
     release: {
       id: assessment.release.id,
@@ -163,6 +173,8 @@ export function toAgentPayload(
       items: c.itemCount,
       sources: c.sources,
       note: c.message,
+      ...(c.optional ? { optional: true as const } : {}),
+      ...(c.waived ? { notCountedByPolicy: true as const } : {}),
     })),
     impactedComponents: assessment.entities.components.map((c) => ({ name: c.name, health: c.health, owner: c.ownerName })),
     scoreBreakdown: assessment.breakdown.categories

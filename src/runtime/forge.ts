@@ -25,11 +25,10 @@ export function userFetcher(): ProductFetcher {
 }
 
 export function resolveCloudId(explicit?: string): string | undefined {
-  if (explicit) return explicit;
   try {
-    return getAppContext().installation?.contexts?.find((c) => c.cloudId)?.cloudId;
+    return getAppContext().installation?.contexts?.find((c) => c.cloudId)?.cloudId ?? explicit;
   } catch {
-    return undefined;
+    return explicit;
   }
 }
 
@@ -61,6 +60,12 @@ export function createForgeService(identity: InvocationIdentity, options: ForgeS
     store: new ForgeKvsStore(),
     clock,
     viewer: { accountId: identity.accountId },
+    evidenceRevision: JSON.stringify({
+      vulnerabilities: process.env.TWG_QUERY_KEY_VULNERABILITIES || null,
+      builds: process.env.TWG_QUERY_KEY_BUILDS || null,
+      twgMaxIssues: envNumber('TWG_MAX_ISSUES', 30, 1, 100),
+      releaseMaxIssues: envNumber('MAX_RELEASE_ISSUES', 300, 10, 1000),
+    }),
     demoProvider: (state) => new DemoContextProvider(state, clock),
     liveProvider: (settings) =>
       new LiveContextProvider(

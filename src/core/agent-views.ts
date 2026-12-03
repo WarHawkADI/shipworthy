@@ -133,7 +133,7 @@ export function toBlastRadiusPayload(assessment: ReleaseAssessment, policy: Scor
 export type RunbookCheckStatus = 'PASS' | 'ISSUES_FOUND' | 'UNVERIFIED' | 'COMPONENT_NOT_IN_RELEASE';
 
 export interface RunbookFreshnessPayload {
-  source: 'Release Gatekeeper deterministic engine';
+  source: 'Shipworthy deterministic engine';
   dataSource: string;
   release: { id: string; name: string; projectKey: string };
   assessedAt: string;
@@ -218,7 +218,7 @@ export function toRunbookPayload(assessment: ReleaseAssessment, staleAfterDays: 
   }
 
   return {
-    source: 'Release Gatekeeper deterministic engine',
+    source: 'Shipworthy deterministic engine',
     dataSource: assessment.mode === 'demo' ? 'DEMO DATA (synthetic, clearly labelled; not from this site)' : 'Live data from this Atlassian site',
     release: { id: assessment.release.id, name: assessment.release.name, projectKey: assessment.release.projectKey },
     assessedAt: assessment.assessedAt,

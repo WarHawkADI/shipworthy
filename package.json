@@ -1,8 +1,8 @@
 {
-  "name": "blast-radius-release-gatekeeper",
+  "name": "shipworthy",
   "version": "1.0.0",
   "private": true,
-  "description": "Blast-Radius Release Gatekeeper: deterministic, evidence-based Jira release readiness for Jira, Rovo and MCP. Built on Atlassian Forge.",
+  "description": "Shipworthy: a deterministic, evidence-bound Go/No-Go, blast radius and path to Go for every Jira release, in Jira, Rovo and MCP clients. Built on Atlassian Forge.",
   "license": "MIT",
   "type": "commonjs",
   "engines": {
@@ -24,10 +24,12 @@
     "verify": "npm run typecheck && npm run lint && npm test && npm run security:scan && npm run manifest:validate && npm run forge:bundle-check",
     "forge:lint": "npm run build:ui && forge lint",
     "forge:deploy": "npm run build && forge deploy",
+    "preflight": "node scripts/preflight.mjs",
+    "deploy:production": "npm run preflight && npm run build && forge deploy -e production",
     "forge:install": "forge install",
     "twg:queries": "node scripts/register-twg-queries.mjs --print",
-    "twg:register": "node scripts/register-twg-queries.mjs",
-    "seed:sandbox": "node scripts/seed-sandbox.mjs"
+    "twg:register": "node --env-file-if-exists=.env scripts/register-twg-queries.mjs",
+    "seed:sandbox": "node --env-file-if-exists=.env scripts/seed-sandbox.mjs"
   },
   "dependencies": {
     "@forge/api": "^8.5.1",

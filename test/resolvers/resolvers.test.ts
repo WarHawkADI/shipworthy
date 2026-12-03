@@ -41,6 +41,7 @@ describe('resolver input validation', () => {
     ['assessRelease', { mode: 'live', releaseId: '10001; DROP' }],
     ['getIssueRisk', { mode: 'demo', issueKey: 'not an issue' }],
     ['recordDecision', { mode: 'demo', releaseId: 'demo-2.4.0', decision: 'MAYBE', justification: 'long enough text' }],
+    ['recordDecision', { mode: 'demo', releaseId: 'demo-2.4.0', decision: 'GO', justification: 'long enough text', expectedAssessmentId: '../../bad' }],
     ['applyDemoPatch', { patchId: '<script>' }],
   ])('%s rejects %j', async (fn, payload) => {
     const { handlers } = setup(liveProvider);

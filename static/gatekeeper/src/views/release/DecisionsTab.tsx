@@ -1,6 +1,6 @@
-import { useState } from 'react';
-import type { Capabilities, DataSourceMode, DecisionRecord, ReleaseAssessment, ReleaseDecisionValue } from '../../types';
-import { api } from '../../lib/api';
+import { useEffect, useState } from 'react';
+import type { AssessmentResponse, Capabilities, DataSourceMode, DecisionRecord, ReleaseAssessment, ReleaseDecisionValue } from '../../types';
+import { api, ApiCallError } from '../../lib/api';
 import { formatDateTime, relativeTime } from '../../lib/format';
 import { STATUS_LABEL } from '../../lib/shared';
 import { ErrorState, Spinner } from '../../components/States';
@@ -20,12 +20,14 @@ export function DecisionsTab({
   decisions,
   capabilities,
   onRecorded,
+  onAssessmentChanged,
 }: {
   mode: DataSourceMode;
   assessment: ReleaseAssessment;
   decisions: DecisionRecord[];
   capabilities: Capabilities;
   onRecorded: (record: DecisionRecord) => void;
+  onAssessmentChanged: (response: AssessmentResponse) => void;
 }) {
   const [decision, setDecision] = useState<ReleaseDecisionValue | undefined>();
   const [justification, setJustification] = useState('');
@@ -33,10 +35,15 @@ export function DecisionsTab({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<unknown>();
   const [success, setSuccess] = useState<DecisionRecord | undefined>();
+  const [basisNotice, setBasisNotice] = useState<string | undefined>();
 
   const isOverride = decision ? overrides(decision, assessment) : false;
   const trimmed = justification.trim();
   const canSubmit = Boolean(decision) && trimmed.length >= MIN_JUSTIFICATION && (!isOverride || acknowledged) && !saving;
+
+  useEffect(() => {
+    setAcknowledged(false);
+  }, [assessment.assessmentId]);
 
   const submit = async () => {
     if (!decision) return;
@@ -44,14 +51,31 @@ export function DecisionsTab({
     setError(undefined);
     setSuccess(undefined);
     try {
-      const record = await api.recordDecision(mode, assessment.release.id, decision, trimmed);
+      const record = await api.recordDecision(mode, assessment.release.id, decision, trimmed, assessment.assessmentId);
       onRecorded(record);
       setSuccess(record);
+      setBasisNotice(undefined);
       setDecision(undefined);
       setJustification('');
       setAcknowledged(false);
     } catch (e) {
-      setError(e);
+      if (e instanceof ApiCallError && e.code === 'CONFLICT') {
+        try {
+          const refreshed = await api.getAssessment(mode, assessment.release.id);
+          if (refreshed) {
+            onAssessmentChanged(refreshed);
+            setBasisNotice(
+              'The evidence changed before this decision was saved. Review the refreshed score, verdict and confidence below, then confirm again.',
+            );
+          } else {
+            setError(e);
+          }
+        } catch {
+          setError(e);
+        }
+      } else {
+        setError(e);
+      }
     } finally {
       setSaving(false);
     }
@@ -76,8 +100,17 @@ export function DecisionsTab({
         ) : (
           <>
             <div className="rg-row rg-small">
-              Engine recommendation: <VerdictBadge status={assessment.readiness.status} /> · risk {assessment.score} · confidence {assessment.confidence.score}%
+              Decision basis: <VerdictBadge status={assessment.readiness.status} /> · risk {assessment.score} · confidence {assessment.confidence.score}% ·
+              assessed {formatDateTime(assessment.assessedAt)}
             </div>
+            {basisNotice ? (
+              <div className="rg-banner rg-banner--warning" role="alert">
+                <span className="rg-banner__icon">
+                  <AlertIcon size={16} />
+                </span>
+                <span>{basisNotice}</span>
+              </div>
+            ) : null}
             <div className="rg-choice" role="radiogroup" aria-label="Decision">
               {(['GO', 'NO_GO'] as const).map((value) => (
                 <button

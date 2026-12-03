@@ -3,11 +3,12 @@
 import { createRequire } from 'node:module';
 import { readdirSync, rmSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const require = createRequire(import.meta.url);
 const cliDir = resolve(require.resolve('@forge/cli/package.json'), '..');
 const bundlerPath = join(cliDir, 'node_modules', '@forge', 'bundler', 'out', 'index.js');
-const { getNodeBundler } = await import(bundlerPath);
+const { getNodeBundler } = await import(pathToFileURL(bundlerPath).href);
 
 const appDirectory = process.cwd();
 const stubScript = { script: '/* stub runtime wrapper for offline bundle check */', source: 'stub', version: 'stub' };

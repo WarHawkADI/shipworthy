@@ -18,7 +18,7 @@ Legend: ✅ yes · ⚠️ partial / with caveat · ❌ no · ⏳ pending tenant 
 | Confluence runbook discovery (CQL by label) | ✅ | ✅ | ✅ Incl. CQL-injection guard and not-connected handling | ⏳ | Connect the app to Confluence (optional compatibility) and label runbooks | `not_configured` |
 | Component ownership (Jira components / Compass-backed) | ✅ | ✅ | ✅ | ⏳ | Components on work items | Owner marked *unknown* (no false "unowned" finding) |
 | Component **health** (Compass scorecards) | ❌ No documented source for a Jira-installed Forge app; Compass is being phased out | ⚠️ Demo data only | ✅ (demo) | ❌ **Blocked** | — | Live health reported as *unknown*; components coverage is *partial* |
-| Rovo agent `Release Gatekeeper` | ✅ | ✅ | ✅ Action handlers tested; manifest validated | ⏳ | Rovo-enabled site (demo site or judge site) | — |
+| Rovo agent `Shipworthy` | ✅ | ✅ | ✅ Action handlers tested; manifest validated | ⏳ | Rovo-enabled site (demo site or judge site) | — |
 | Rovo skill `release-readiness-audit` (Preview) | ✅ | ✅ | ✅ Manifest + SKILL.md validated | ⏳ | Rovo-enabled site | — |
 | Rovo actions (7, shared deterministic engine, including the what-if simulator) | ✅ | ✅ | ✅ Incl. cross-interface score consistency and LLM-input validation | ⏳ | — | — |
 | Atlassian MCP (`rovo:mcp`, 7 tools) (Preview) | ✅ | ✅ | ✅ Same handlers as Rovo | ⏳ | Admin enables tools per installation; user completes OAuth 2.1 | Demo mode works without product API consent |
@@ -29,4 +29,4 @@ Legend: ✅ yes · ⚠️ partial / with caveat · ❌ no · ⏳ pending tenant 
 
 ## Known external-client caveat (MCP)
 
-Atlassian documents that for third-party MCP clients, `asUser()` calls can fail unless the user has a consent entry for the app (the user opens the app once in Jira and allows access). Release Gatekeeper never silently falls back to `asApp()` for product data. In that situation live tools return `CONSENT_REQUIRED` with a hint, while demo-workspace tools keep working because they do not call product APIs.
+Atlassian documents that for third-party MCP clients, `asUser()` calls can fail unless the user has a consent entry for the app (the user opens the app once in Jira and allows access). Shipworthy never silently falls back to `asApp()` for product data. In that situation live tools return `CONSENT_REQUIRED` with a hint, while demo-workspace tools keep working because they do not call product APIs.

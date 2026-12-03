@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 export interface AsyncState<T> {
   data: T | undefined;
@@ -8,33 +8,57 @@ export interface AsyncState<T> {
   setData: (value: T | undefined) => void;
 }
 
+interface Tagged<T> {
+  token: object;
+  value: T;
+}
+
 /** Run an async loader when its dependencies change, ignoring results from stale runs. */
 export function useAsync<T>(loader: () => Promise<T>, deps: unknown[]): AsyncState<T> {
-  const [data, setData] = useState<T | undefined>(undefined);
-  const [error, setError] = useState<unknown>(undefined);
+  // A render-local token never mutates shared refs, so an abandoned concurrent
+  // render cannot invalidate the currently committed request.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const token = useMemo(() => ({}), deps);
+  const [result, setResult] = useState<Tagged<T> | undefined>();
+  const [failure, setFailure] = useState<Tagged<unknown> | undefined>();
   const [loading, setLoading] = useState(true);
   const runId = useRef(0);
   const loaderRef = useRef(loader);
-  loaderRef.current = loader;
+  useLayoutEffect(() => {
+    loaderRef.current = loader;
+  }, [loader]);
 
   const reload = useCallback(async () => {
     const id = ++runId.current;
     setLoading(true);
-    setError(undefined);
+    setFailure(undefined);
     try {
       const value = await loaderRef.current();
-      if (id === runId.current) setData(value);
+      if (id === runId.current) {
+        setResult({ token, value });
+      }
     } catch (e) {
-      if (id === runId.current) setError(e);
+      if (id === runId.current) {
+        setFailure({ token, value: e });
+      }
     } finally {
       if (id === runId.current) setLoading(false);
     }
-  }, []);
+  }, [token]);
 
   useEffect(() => {
     void reload();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, deps);
+  }, [reload]);
 
-  return { data, error, loading, reload, setData };
+  const setCurrentData = useCallback((value: T | undefined) => {
+    setResult(value === undefined ? undefined : { token, value });
+  }, [token]);
+
+  return {
+    data: result?.token === token ? result.value : undefined,
+    error: failure?.token === token ? failure.value : undefined,
+    loading: result?.token === token || failure?.token === token ? loading : true,
+    reload,
+    setData: setCurrentData,
+  };
 }

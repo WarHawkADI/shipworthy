@@ -1,5 +1,6 @@
 import type { AssessmentSummary, ProjectedOutcome, ReleaseAssessment } from '../models/assessment';
 import type { DataSourceMode } from '../models/common';
+import type { EvidenceCategory } from '../models/evidence';
 import type { DecisionChannel, DecisionRecord, ReleaseDecisionValue } from '../models/decision';
 import type { ScoringPolicy } from '../models/policy';
 import type { ReleaseSummary } from '../models/release';
@@ -50,6 +51,8 @@ export interface PublicSettings {
   staleAfterDays: number;
   minCoveragePercent: number;
   minConfidenceForGo: number;
+  /** Evidence sources the team does not rely on; their absence does not lower coverage or confidence. */
+  optionalEvidence: EvidenceCategory[];
 }
 
 export type DecisionPermission = 'EDIT_ISSUES' | 'ADMINISTER_PROJECTS';
@@ -103,6 +106,8 @@ export interface RecordDecisionRequest {
   decision: ReleaseDecisionValue;
   justification: string;
   channel: DecisionChannel;
+  /** If supplied, the decision is rejected unless it is about this exact assessment. */
+  expectedAssessmentId?: string;
 }
 
 /** Deterministic what-if: the projected result if the referenced findings were resolved. */

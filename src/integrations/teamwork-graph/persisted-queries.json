@@ -1,14 +1,14 @@
 {
   "vulnerabilities": {
     "envVar": "TWG_QUERY_KEY_VULNERABILITIES",
-    "name": "release-gatekeeper-issue-vulnerabilities",
+    "name": "shipworthy-issue-vulnerabilities",
     "column": "vuln",
     "cypher": "MATCH (item:JiraWorkItem {ari: $issueAri})-[:jira_work_item_links_external_vulnerability]->(vuln:ExternalVulnerability) RETURN vuln",
     "paramsSchema": [{ "name": "issueAri", "type": "ARI", "required": true }]
   },
   "builds": {
     "envVar": "TWG_QUERY_KEY_BUILDS",
-    "name": "release-gatekeeper-issue-builds",
+    "name": "shipworthy-issue-builds",
     "column": "build",
     "cypher": "MATCH (item:JiraWorkItem {ari: $issueAri})-[:jira_work_item_links_external_build]->(build:ExternalBuild) RETURN build",
     "paramsSchema": [{ "name": "issueAri", "type": "ARI", "required": true }]

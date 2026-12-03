@@ -137,13 +137,15 @@ export interface AssessmentEntities {
 }
 
 /** Bumped when the stored shape changes; cached assessments with another version are treated as not cached. */
-export const ASSESSMENT_SCHEMA_VERSION = 2;
+export const ASSESSMENT_SCHEMA_VERSION = 3;
 
 export interface ReleaseAssessment {
   schemaVersion: typeof ASSESSMENT_SCHEMA_VERSION;
   assessmentId: string;
   engineVersion: string;
   policyVersion: string;
+  /** Content version of non-policy inputs that determine which evidence is collected. */
+  evidenceConfigVersion: string;
   mode: DataSourceMode;
   release: ReleaseSummary;
   assessedAt: string;
@@ -195,6 +197,10 @@ export interface AssessmentDelta {
 export interface AssessmentSummary {
   assessmentId: string;
   assessedAt: string;
+  /** Missing on summaries written by older app versions. */
+  policyVersion?: string;
+  /** Missing on summaries written before evidence-source configuration was versioned. */
+  evidenceConfigVersion?: string;
   mode: DataSourceMode;
   score: number;
   riskLevel: RiskLevel;

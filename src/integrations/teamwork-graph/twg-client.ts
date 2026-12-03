@@ -1,5 +1,5 @@
 import type { ProductFetcher } from '../fetcher';
-import { DEFAULT_RETRY, IntegrationError, readJson, requestWithRetry, type RetryOptions } from '../http';
+import { DEFAULT_RETRY, hasRequestBudget, IntegrationError, readJson, requestWithRetry, type RetryOptions } from '../http';
 
 export interface GraphQLErrorLike {
   message?: string;
@@ -80,6 +80,7 @@ export class TeamworkGraphClient {
     const partialErrors: GraphQLErrorLike[] = [];
     let after: string | undefined;
     for (let page = 0; page < maxPages; page++) {
+      if (!hasRequestBudget(this.retry)) return { nodes, partialErrors, truncated: true };
       const result = await this.execute<Record<string, Connection<N> | null>>(query, { ...variables, after });
       const connection = result.data?.[field];
       if (!connection) {

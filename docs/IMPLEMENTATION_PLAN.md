@@ -7,13 +7,13 @@
 | 3. Core engine | Models, policy, normalisation, findings, scoring, confidence, readiness, recommendations, deltas, issue attribution | ✅ Done, unit tested |
 | 4. Product UI | Dashboard, release detail (findings, remediation, evidence, breakdown, decisions), issue panel, how-it-works, settings | ✅ Done, UI tested, browser-verified in preview |
 | 5. AI integrations | 6 shared actions, Rovo agent, Rovo skill, `rovo:mcp` | ✅ Implemented and validated; live test pending Rovo site |
-| 6. Seed & test | Demo workspace with v2.4.0 (No-Go) and v2.5.0 (Go), 8 reversible remediation steps; 209 tests | ✅ Done |
+| 6. Seed & test | Demo workspace with v2.4.0 (No-Go) and v2.5.0 (Go), 8 reversible remediation steps; 247 tests | ✅ Done |
 | 7. Polish & submission | Docs, demo script, Devpost copy | ✅ Drafted; video and installation link pending deploy |
 
 ## Remaining steps (owner action required)
 
 1. `npm install -g @forge/cli@latest` on Node ≥ 22.23.4 (or use `.tools/node`), then `forge login`.
-2. `forge register "Release Gatekeeper"` writes the real app ID into `manifest.yml`.
+2. `forge register "Shipworthy"` writes the real app ID into `manifest.yml`.
 3. `npm run verify && forge lint && forge deploy` deploys to the development environment. Then run `forge eligibility` to confirm Runs on Atlassian eligibility.
 4. `forge site provision` to get a demo site with Rovo, then `forge install --demo-site`. Connect Confluence with `forge install --product confluence --demo-site`.
 5. Live checks: dashboard on a real project, Rovo agent questions, enable MCP tools and connect Claude Code.

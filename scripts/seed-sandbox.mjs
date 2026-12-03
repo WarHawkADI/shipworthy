@@ -7,10 +7,16 @@
  *   ATLASSIAN_SITE=acme.atlassian.net ATLASSIAN_EMAIL=you@acme.com ATLASSIAN_API_TOKEN=... \
  *   SEED_PROJECT_KEY=SBX [SEED_CONFLUENCE_SPACE_KEY=OPS] node scripts/seed-sandbox.mjs --apply
  *
- * Without --apply the script only prints the plan (dry run). Versions and components are
- * reused if they exist, but work items are created on every --apply run, so run it once.
+ * Or put the variables in a git-ignored .env file (see .env.example), then:
  *
- * Creates: versions "v3.0.0 sandbox" (risky) and "v3.1.0 sandbox" (ready), components
+ *   npm run seed:sandbox                 # dry run: prints the plan
+ *   npm run seed:sandbox -- --apply      # creates the data
+ *
+ * Use a company-managed Jira project you administer. Versions and components are reused if
+ * they exist. Work items are only created while the risky version has none, so a second
+ * --apply run does not duplicate them.
+ *
+ * Creates: versions "v3.0.0 sandbox" (risky) and "v3.1.0 sandbox" (all work done), components
  * checkout-api (lead = you) and inventory-service (no lead), work items with fix versions,
  * two open blocking work items linked with "Blocks", and a fresh runbook page for checkout-api.
  * Pull requests, deployments and vulnerabilities come from connected tools via Teamwork Graph
@@ -32,8 +38,9 @@ const base = `https://${site}`;
 const auth = `Basic ${Buffer.from(`${ATLASSIAN_EMAIL}:${ATLASSIAN_API_TOKEN}`).toString('base64')}`;
 const TAG = '[RG sandbox]';
 
-async function call(method, path, body) {
-  if (!apply && method !== 'GET') {
+/** `read: true` marks a POST that only reads (JQL search), so it also runs in a dry run. */
+async function call(method, path, body, { read = false } = {}) {
+  if (!apply && method !== 'GET' && !read) {
     console.log(`  (dry run) ${method} ${path}${body ? ` ${JSON.stringify(body).slice(0, 140)}` : ''}`);
     return { dryRun: true };
   }
@@ -53,6 +60,9 @@ async function main() {
   console.log(`${apply ? 'Seeding' : 'Dry run for'} ${SEED_PROJECT_KEY} on ${site}`);
   const me = await call('GET', '/rest/api/3/myself');
   const project = await call('GET', `/rest/api/3/project/${SEED_PROJECT_KEY}?expand=issueTypes`);
+  if (project.style === 'next-gen') {
+    console.warn('  Warning: this is a team-managed project. Components may not be available; a company-managed project gives the full demo.');
+  }
   const issueType = project.issueTypes.find((t) => !t.subtask && /task/i.test(t.name)) ?? project.issueTypes.find((t) => !t.subtask);
   if (!issueType) throw new Error('No usable issue type in the project');
 
@@ -61,16 +71,31 @@ async function main() {
   async function version(name, releaseDate) {
     const existing = versions.find((v) => v.name === name);
     if (existing) return existing;
-    return call('POST', '/rest/api/3/version', { name, projectId: Number(project.id), releaseDate, description: `${TAG} created by Release Gatekeeper seeding` });
+    return call('POST', '/rest/api/3/version', { name, projectId: Number(project.id), releaseDate, description: `${TAG} created by Shipworthy seeding` });
   }
   const risky = await version('v3.0.0 sandbox', daysFromNow(5));
   const ready = await version('v3.1.0 sandbox', daysFromNow(12));
 
-  // Components
+  // Work items are created once: a risky version that already has work items was seeded before.
+  if (risky.id) {
+    const existing = await call('POST', '/rest/api/3/search/jql', { jql: `fixVersion = ${Number(risky.id)}`, maxResults: 1, fields: ['summary'] }, { read: true });
+    if (existing.issues?.length) {
+      console.log(`  "v3.0.0 sandbox" already has work items, so nothing new is created. Open Shipworthy in ${SEED_PROJECT_KEY} to assess it.`);
+      return;
+    }
+  }
+
+  // Components. Work items only reference components that exist, so a refused component never blocks seeding.
   const components = await call('GET', `/rest/api/3/project/${SEED_PROJECT_KEY}/components`);
+  const available = new Set(components.map((c) => c.name));
   async function component(name, leadAccountId) {
-    if (components.some((c) => c.name === name)) return;
-    await call('POST', '/rest/api/3/component', { name, project: SEED_PROJECT_KEY, ...(leadAccountId ? { leadAccountId } : {}), description: TAG });
+    if (available.has(name)) return;
+    try {
+      await call('POST', '/rest/api/3/component', { name, project: SEED_PROJECT_KEY, ...(leadAccountId ? { leadAccountId } : {}), description: TAG });
+      available.add(name);
+    } catch (error) {
+      console.warn(`  Could not create component ${name}; its work items are created without it. ${error.message}`);
+    }
   }
   await component('checkout-api', me.accountId);
   await component('inventory-service');
@@ -83,7 +108,7 @@ async function main() {
         summary: `${TAG} ${summary}`,
         issuetype: { id: issueType.id },
         ...(fixVersion?.id ? { fixVersions: [{ id: fixVersion.id }] } : {}),
-        ...(componentName ? { components: [{ name: componentName }] } : {}),
+        ...(componentName && (available.has(componentName) || !apply) ? { components: [{ name: componentName }] } : {}),
       },
     });
     if (done && created.key) await transitionToDone(created.key);
@@ -133,7 +158,13 @@ async function main() {
     if (page.id) await call('POST', `/wiki/rest/api/content/${page.id}/label`, [{ prefix: 'global', name: 'runbook' }]);
   }
 
-  console.log(`\nDone. Open Release Gatekeeper in ${SEED_PROJECT_KEY}, keep "Live data" selected and assess "v3.0.0 sandbox" (expect No-Go: two open blockers, inventory-service has no owner or runbook).`);
+  console.log(`
+Done. Open Shipworthy in ${SEED_PROJECT_KEY}, keep "Live data" selected and assess both versions:
+  - "v3.0.0 sandbox": No-Go. ${blocker1} and ${blocker2} are open blockers and inventory-service has no owner.
+    Move ${blocker1} to Done in Jira, then click Re-assess to watch the score fall for a stated reason.
+  - "v3.1.0 sandbox": all work is done. Without connected development tools it is "Needs investigation",
+    because missing evidence never counts as safe. A Jira admin can mark the sources the team does not use as
+    optional (How scoring works > Policy settings > Optional evidence sources); it is then Go.`);
   if (!apply) console.log('This was a dry run. Re-run with --apply to create the data.');
 }
 

@@ -117,6 +117,37 @@ describe('Go/No-Go decisions', () => {
     expect(record.channel).toBe('agent-action');
   });
 
+  it('rejects a decision when the reviewed assessment is no longer current', async () => {
+    const svc = createHarness().service();
+    const reviewed = await svc.assess('demo', undefined, 'demo-2.4.0');
+    await svc.applyDemoPatch('v240-patch-cve');
+
+    await expect(
+      svc.recordDecision({
+        mode: 'demo',
+        projectKey: '',
+        releaseId: 'demo-2.4.0',
+        decision: 'GO',
+        justification: 'The CVE was remediated and checked.',
+        channel: 'jira-ui',
+        expectedAssessmentId: reviewed.assessment.assessmentId,
+      }),
+    ).rejects.toMatchObject({ code: 'CONFLICT' });
+    expect(await svc.listDecisions('demo', undefined, 'demo-2.4.0')).toEqual([]);
+
+    const refreshed = await svc.cachedAssessment('demo', undefined, 'demo-2.4.0');
+    const record = await svc.recordDecision({
+      mode: 'demo',
+      projectKey: '',
+      releaseId: 'demo-2.4.0',
+      decision: 'NO_GO',
+      justification: 'Other release blockers remain unresolved.',
+      channel: 'jira-ui',
+      expectedAssessmentId: refreshed?.assessment.assessmentId,
+    });
+    expect(record.assessment.assessmentId).toBe(refreshed?.assessment.assessmentId);
+  });
+
   it('rejects short justifications', async () => {
     const svc = createHarness().service();
     await expect(svc.recordDecision({ mode: 'demo', projectKey: '', releaseId: 'demo-2.4.0', decision: 'GO', justification: 'ok', channel: 'jira-ui' })).rejects.toBeInstanceOf(ValidationError);
@@ -216,6 +247,8 @@ describe('settings', () => {
     const admin = h.service();
     await expect(admin.saveSettings({ runbookLabel: 'bad label"' })).rejects.toBeInstanceOf(ValidationError);
     await expect(admin.saveSettings({ conditionalGo: 70, noGo: 50 })).rejects.toBeInstanceOf(ValidationError);
+    await expect(admin.saveSettings({ conditionalGo: 60 })).rejects.toBeInstanceOf(ValidationError);
+    await expect(admin.saveSettings({ noGo: 10 })).rejects.toBeInstanceOf(ValidationError);
     const saved = await admin.saveSettings({ noGo: 50, conditionalGo: 15, staleAfterDays: 30, decisionPermission: 'ADMINISTER_PROJECTS' });
     expect(saved).toMatchObject({ thresholds: { noGo: 50, conditionalGo: 15 }, staleAfterDays: 30, decisionPermission: 'ADMINISTER_PROJECTS' });
     const policy = await h.service().policy();
@@ -231,18 +264,166 @@ describe('settings', () => {
     expect((await h.service().policy()).version).toMatch(/\+custom\.[0-9a-f]{8}$/);
   });
 
-  it('returns the policy each assessment was refreshed with, so browser projections match the server', async () => {
+  it('lets admins mark evidence sources the team does not use as optional, and re-assesses under the new policy', async () => {
+    const h = createHarness();
+    const noDevTools: ReleaseContext = healthyContext({
+      pullRequests: [],
+      builds: [],
+      deployments: [],
+      vulnerabilities: [],
+      coverage: coverageAll('complete', { pullRequests: 'empty', deployments: 'empty', builds: 'not_configured', vulnerabilities: 'not_configured', components: 'partial' }),
+    });
+    const live = (): ContextProvider => ({
+      mode: 'live',
+      listReleases: async () => [noDevTools.release],
+      getRelease: async () => noDevTools.release,
+      collect: async () => noDevTools,
+      findIssueReleases: async () => undefined,
+    });
+    const admin = h.service({ live });
+    const before = await admin.assess('live', 'REL', '10001');
+    expect(before.assessment.readiness.status).toBe('NEEDS_INVESTIGATION');
+
+    await expect(admin.saveSettings({ optionalEvidence: ['issues'] })).rejects.toBeInstanceOf(ValidationError);
+    await expect(admin.saveSettings({ optionalEvidence: 'builds' })).rejects.toBeInstanceOf(ValidationError);
+    await expect(admin.saveSettings({ optionalEvidence: ['builds', 7] })).rejects.toBeInstanceOf(ValidationError);
+    const saved = await admin.saveSettings({ optionalEvidence: ['vulnerabilities', 'pullRequests', 'builds', 'deployments', 'builds'] });
+    expect(saved.optionalEvidence).toEqual(['pullRequests', 'builds', 'deployments', 'vulnerabilities']);
+    // Saving other fields keeps the choice; an empty list clears it.
+    expect((await h.service({ live }).saveSettings({ staleAfterDays: 60 })).optionalEvidence).toEqual(saved.optionalEvidence);
+
+    const after = await h.service({ live }).assess('live', 'REL', '10001', { maxAgeMinutes: 60 });
+    expect(after.fromCache).toBe(false);
+    expect(after.assessment.policyVersion).toBe(after.policy.version);
+    expect(after.assessment.readiness.status).toBe('GO');
+    expect(after.assessment.coverage.categories.filter((c) => c.waived).map((c) => c.category)).toEqual(['pullRequests', 'builds', 'deployments', 'vulnerabilities']);
+
+    expect((await h.service({ live }).saveSettings({ optionalEvidence: [] })).optionalEvidence).toEqual([]);
+    expect((await h.service().policy()).evidence.optionalCategories).toEqual([]);
+  });
+
+  it('recreates a cached live provider after evidence-source settings change', async () => {
+    const h = createHarness();
+    const seenLabels: string[] = [];
+    const svc = h.service({
+      live: (settings) => {
+        seenLabels.push(settings.runbookLabel);
+        const context = healthyContext();
+        return {
+          mode: 'live',
+          listReleases: async () => [context.release],
+          getRelease: async () => context.release,
+          collect: async () => context,
+          findIssueReleases: async () => undefined,
+        };
+      },
+    });
+    await svc.listReleases('live', 'REL');
+    await svc.saveSettings({ runbookLabel: 'ops-runbook' });
+    await svc.listReleases('live', 'REL');
+    expect(seenLabels).toEqual(['runbook', 'ops-runbook']);
+  });
+
+  it('recollects after a policy change instead of combining a new verdict with an old score', async () => {
     const h = createHarness();
     await h.service().assess('demo', undefined, 'demo-2.4.0');
     await h.service().saveSettings({ noGo: 20, conditionalGo: 10 });
 
-    const reopened = await h.service().cachedAssessment('demo', undefined, 'demo-2.4.0');
-    expect(reopened?.policy.thresholds).toMatchObject({ noGo: 20, conditionalGo: 10 });
-    const { assessment, policy } = reopened!;
+    expect(await h.service().cachedAssessment('demo', undefined, 'demo-2.4.0')).toBeUndefined();
+    const reopened = await h.service().assess('demo', undefined, 'demo-2.4.0', { maxAgeMinutes: 60 });
+    expect(reopened.fromCache).toBe(false);
+    expect(reopened.policy.thresholds).toMatchObject({ noGo: 20, conditionalGo: 10 });
+    expect(reopened.assessment.policyVersion).toBe(reopened.policy.version);
+    expect(reopened.assessment.delta).toBeUndefined();
+    const { assessment, policy } = reopened;
     const firstThree = new Set(assessment.recommendations.slice(0, 3).flatMap((r) => r.findingFingerprints));
     // With the startup (default) policy, steps 1-3 would project Go with conditions at 23; the server now says No-Go.
     expect(assessment.recommendations[2]?.projectedAfter).toMatchObject({ score: 23, status: 'NO_GO' });
     expect(projectOutcome(projectionInput(assessment), firstThree, policy)).toMatchObject({ score: 23, status: 'NO_GO' });
+  });
+
+  it('does not publish a cached dashboard summary from a different policy version', async () => {
+    const h = createHarness();
+    await h.service().assess('demo', undefined, 'demo-2.4.0');
+    expect((await h.service().listReleases('demo', undefined)).releases.find((r) => r.release.id === 'demo-2.4.0')?.latest).toBeDefined();
+
+    await h.service().saveSettings({ noGo: 50 });
+    expect((await h.service().listReleases('demo', undefined)).releases.find((r) => r.release.id === 'demo-2.4.0')?.latest).toBeUndefined();
+  });
+
+  it('invalidates cached evidence after the Confluence collection label changes', async () => {
+    const h = createHarness();
+    const labels: string[] = [];
+    const state = { collects: 0 };
+    const svc = h.service({
+      live: (settings) => {
+        labels.push(settings.runbookLabel);
+        const context = healthyContext();
+        return {
+          mode: 'live',
+          listReleases: async () => [context.release],
+          getRelease: async () => context.release,
+          collect: async () => {
+            state.collects += 1;
+            return context;
+          },
+          findIssueReleases: async () => undefined,
+        };
+      },
+    });
+    await svc.assess('live', 'REL', '10001');
+    await svc.saveSettings({ runbookLabel: 'ops-runbook' });
+
+    expect(await svc.cachedAssessment('live', 'REL', '10001')).toBeUndefined();
+    const next = await svc.assess('live', 'REL', '10001', { maxAgeMinutes: 60 });
+    expect(next.fromCache).toBe(false);
+    expect(state.collects).toBe(2);
+    expect(labels).toEqual(['runbook', 'ops-runbook']);
+  });
+
+  it('never returns an assessment paired with a policy that changed during collection', async () => {
+    const h = createHarness();
+    let releaseCollection: (() => void) | undefined;
+    let finishCollection: (() => void) | undefined;
+    const started = new Promise<void>((resolve) => {
+      releaseCollection = resolve;
+    });
+    const finish = new Promise<void>((resolve) => {
+      finishCollection = resolve;
+    });
+    const context = healthyContext();
+    let collects = 0;
+    const slow = (): ContextProvider => ({
+      mode: 'live',
+      listReleases: async () => [context.release],
+      getRelease: async () => context.release,
+      collect: async () => {
+        collects += 1;
+        if (collects === 1) {
+          releaseCollection?.();
+          await finish;
+        }
+        return context;
+      },
+      findIssueReleases: async () => undefined,
+    });
+    const fast = (): ContextProvider => ({
+      ...slow(),
+      collect: async () => context,
+    });
+    const first = h.service({ live: slow });
+    const pending = first.assess('live', 'REL', '10001', { force: true });
+    await started;
+
+    const admin = h.service({ live: fast });
+    await admin.saveSettings({ noGo: 50 });
+    await admin.assess('live', 'REL', '10001', { force: true });
+    finishCollection?.();
+
+    const result = await pending;
+    expect(result.assessment.policyVersion).toBe(result.policy.version);
+    expect(result.policy.thresholds.noGo).toBe(50);
+    expect(collects).toBe(2);
   });
 
   it('a stricter documentation policy changes the deterministic result', async () => {

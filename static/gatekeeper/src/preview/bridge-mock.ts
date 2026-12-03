@@ -55,7 +55,7 @@ function currentPath(): string {
 
 export const view = {
   getContext: async () => ({
-    moduleKey: isPanel ? 'release-gatekeeper-issue-panel' : 'release-gatekeeper-page',
+    moduleKey: isPanel ? 'shipworthy-issue-panel' : 'shipworthy-page',
     extension: isPanel ? { type: 'jira:issuePanel', issue: { key: 'PAY-201' }, project: { key: 'PAY' } } : { type: 'jira:projectPage', project: { key: 'DEMO' } },
     siteUrl: window.location.origin,
     accountId: 'preview-user',

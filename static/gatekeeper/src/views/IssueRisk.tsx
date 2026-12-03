@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { DataSourceMode, IssueRiskResponse } from '../types';
 import { api } from '../lib/api';
 import { points, relativeTime } from '../lib/format';
@@ -32,24 +32,41 @@ function Section({ title, count, children }: { title: string; count?: number; ch
 }
 
 export function IssueRisk({ mode, issueKey, releaseId: initialRelease, embedded = false, onBack, onOpenRelease }: IssueRiskProps) {
-  const [releaseId, setReleaseId] = useState<string | undefined>(initialRelease);
+  const selectionScope = JSON.stringify([mode, issueKey, initialRelease]);
+  const [releaseSelection, setReleaseSelection] = useState<{ scope: string; releaseId?: string }>({
+    scope: selectionScope,
+    releaseId: initialRelease,
+  });
+  const releaseId = releaseSelection.scope === selectionScope ? releaseSelection.releaseId : initialRelease;
   const [refreshing, setRefreshing] = useState(false);
   const [refreshError, setRefreshError] = useState<unknown>();
-  const state = useAsync<IssueRiskResponse>(() => api.getIssueRisk(mode, { issueKey, releaseId }), [mode, issueKey, releaseId]);
-  useEffect(() => setRefreshError(undefined), [mode, issueKey, releaseId]);
-  const data = state.data;
+  const requestKey = JSON.stringify([mode, issueKey, releaseId]);
+  const currentRequestKey = useRef(requestKey);
+  useLayoutEffect(() => {
+    currentRequestKey.current = requestKey;
+  }, [requestKey]);
+  const state = useAsync<{ requestKey: string; response: IssueRiskResponse }>(
+    async () => ({ requestKey, response: await api.getIssueRisk(mode, { issueKey, releaseId }) }),
+    [requestKey],
+  );
+  useEffect(() => {
+    setRefreshError(undefined);
+    setRefreshing(false);
+  }, [mode, issueKey, releaseId]);
+  const data = state.data?.requestKey === requestKey ? state.data.response : undefined;
   const view = data?.view;
 
   const refresh = async () => {
     setRefreshing(true);
     setRefreshError(undefined);
     try {
-      state.setData(await api.getIssueRisk(mode, { issueKey, releaseId: data?.selectedReleaseId, refresh: true }));
+      const response = await api.getIssueRisk(mode, { issueKey, releaseId: data?.selectedReleaseId, refresh: true });
+      if (currentRequestKey.current === requestKey) state.setData({ requestKey, response });
     } catch (e) {
       // Keep showing the last result, but make the failed re-assessment visible.
-      setRefreshError(e);
+      if (currentRequestKey.current === requestKey) setRefreshError(e);
     } finally {
-      setRefreshing(false);
+      if (currentRequestKey.current === requestKey) setRefreshing(false);
     }
   };
 
@@ -85,7 +102,11 @@ export function IssueRisk({ mode, issueKey, releaseId: initialRelease, embedded 
       {data && data.releases.length > 1 ? (
         <label className="rg-row">
           <span className="rg-label">Release</span>
-          <select className="rg-select" value={data.selectedReleaseId} onChange={(e) => setReleaseId(e.target.value)}>
+          <select
+            className="rg-select"
+            value={data.selectedReleaseId}
+            onChange={(e) => setReleaseSelection({ scope: selectionScope, releaseId: e.target.value })}
+          >
             {data.releases.map((r) => (
               <option key={r.id} value={r.id}>
                 {r.name}

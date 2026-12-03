@@ -39,6 +39,13 @@ export interface ScoringPolicy {
     emptyConfidenceCredit: Record<EvidenceCategory, number>;
     /** Categories that must be at least `empty`/`complete` for any GO verdict. */
     requiredCategories: EvidenceCategory[];
+    /**
+     * Sources the team does not rely on (admin policy). When such a source is not
+     * configured or has nothing linked, that gap does not lower coverage or
+     * confidence. Anything it does report is still scored, and errors, timeouts
+     * and partial results still count. Required categories can never be optional.
+     */
+    optionalCategories: EvidenceCategory[];
     minCoveragePercent: number;
     minConfidenceForGo: number;
   };

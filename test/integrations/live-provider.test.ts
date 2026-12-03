@@ -203,4 +203,43 @@ describe('Confluence runbook matching', () => {
     const client = new ConfluenceClient(new FakeFetcher({ confluence: confluenceHandler }), noWaitRetry());
     await expect(client.searchRunbooks('runbook" OR space = "SECRET')).rejects.toThrow('Invalid runbook label');
   });
+
+  it('does not start requests when the invocation time budget is exhausted', async () => {
+    const jiraCalls: string[] = [];
+    const jira = new JiraClient(new FakeFetcher({
+      jira: (path) => {
+        jiraCalls.push(path);
+        return jsonResponse(200, { isLast: true, issues: [] });
+      },
+    }), { ...noWaitRetry(), remainingMs: () => 0 });
+    expect(await jira.searchIssues('project = REL', 300)).toEqual({ issues: [], truncated: true });
+    expect(jiraCalls).toEqual([]);
+
+    const confluenceFetcher = new FakeFetcher({ confluence: confluenceHandler });
+    const confluence = new ConfluenceClient(confluenceFetcher, { ...noWaitRetry(), remainingMs: () => 0 });
+    expect(await confluence.searchRunbooks('runbook')).toEqual({ pages: [], truncated: true });
+    expect(confluenceFetcher.calls).toEqual([]);
+  });
+
+  it('stops Jira pagination if a previous page consumes the remaining budget', async () => {
+    let remaining = 10_000;
+    const fetcher = new FakeFetcher({
+      jira: (_path, _method, body) => {
+        if ((body as { nextPageToken?: string })?.nextPageToken) {
+          return jsonResponse(200, { isLast: true, issues: [] });
+        }
+        remaining = 0;
+        return jsonResponse(200, {
+          isLast: false,
+          nextPageToken: 'page-2',
+          issues: [jiraIssue('101', 'REL-1', ['In Progress', 'indeterminate'], [])],
+        });
+      },
+    });
+    const jira = new JiraClient(fetcher, { ...noWaitRetry(), remainingMs: () => remaining });
+    const result = await jira.searchIssues('project = REL', 300);
+    expect(result.issues.map((issue) => issue.key)).toEqual(['REL-1']);
+    expect(result.truncated).toBe(true);
+    expect(fetcher.calls.filter((call) => call.product === 'jira')).toHaveLength(1);
+  });
 });

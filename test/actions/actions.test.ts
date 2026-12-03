@@ -5,9 +5,9 @@ import { createHarness } from '../fixtures/harness';
 
 function setup() {
   const h = createHarness();
-  const identities: Array<string | undefined> = [];
-  const factory = (identity: { accountId?: string }) => {
-    identities.push(identity.accountId);
+  const identities: Array<{ accountId?: string; cloudId?: string }> = [];
+  const factory = (identity: { accountId?: string; cloudId?: string }) => {
+    identities.push(identity);
     return h.service({ accountId: identity.accountId });
   };
   return { actions: createActionHandlers(factory), resolvers: createResolverHandlers(factory), identities, h };
@@ -86,8 +86,18 @@ describe('agent actions', () => {
     );
     expect(result.ok).toBe(true);
     expect((result.recorded as { decision: string }).decision).toBe('NO_GO');
-    expect(identities.every((id) => id === 'agent-user')).toBe(true);
+    expect(identities.every((id) => id.accountId === 'agent-user')).toBe(true);
     expect(result.overridesRecommendation).toBe(false);
+  });
+
+  it('takes the Teamwork Graph cloud id from invocation context, never from action payload context', async () => {
+    const { actions, identities } = setup();
+    const result = await actions.list_releases!(
+      { dataSource: 'demo', context: { cloudId: 'payload-forged-cloud' } },
+      { cloudId: 'trusted-cloud', principal: { accountId: 'agent-user' } },
+    );
+    expect(result.ok).toBe(true);
+    expect(identities.at(-1)?.cloudId).toBe('trusted-cloud');
   });
 
   it('rejects invented or malformed decisions from the model', async () => {

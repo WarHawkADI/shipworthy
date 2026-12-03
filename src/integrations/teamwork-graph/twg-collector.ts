@@ -184,7 +184,7 @@ function describeError(error: unknown): { configuration: boolean; message: strin
   if (isConsentError(error)) {
     return {
       configuration: true,
-      message: 'Teamwork Graph needs your consent. Open Release Gatekeeper in Jira once and allow access, then re-run the assessment.',
+      message: 'Teamwork Graph needs your consent. Open Shipworthy in Jira once and allow access, then re-run the assessment.',
     };
   }
   if (error instanceof TeamworkGraphError) {

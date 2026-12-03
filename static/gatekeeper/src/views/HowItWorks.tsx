@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import type { BootstrapResponse, PublicSettings, RiskCategory, Severity } from '../types';
+import type { BootstrapResponse, EvidenceCategory, PublicSettings, RiskCategory, Severity } from '../types';
 import { api } from '../lib/api';
-import { RISK_LEVEL_LABEL, SEVERITY_LABEL } from '../lib/format';
-import { STATUS_LABEL } from '../lib/shared';
+import { RISK_LEVEL_LABEL, SEVERITY_LABEL, sentenceCase } from '../lib/format';
+import { EVIDENCE_LABELS, OPTIONAL_EVIDENCE_CATEGORIES, STATUS_LABEL } from '../lib/shared';
 import { ArrowLeftIcon, BookIcon, BoxIcon, BugIcon, CheckCircleIcon, IssueIcon, LinkIcon, PullRequestIcon, RocketIcon, ShieldIcon, WrenchIcon } from '../components/Icons';
 import { ErrorState, Spinner } from '../components/States';
 
@@ -34,7 +34,7 @@ export function HowItWorks({ boot, onBack, onSettingsSaved }: { boot: BootstrapR
           <ShieldIcon size={22} />
         </div>
         <div>
-          <h1>How Release Gatekeeper decides</h1>
+          <h1>How Shipworthy decides</h1>
           <div className="rg-brand__subtitle">One deterministic engine behind the Jira app, the Rovo agent and the MCP tools.</div>
         </div>
       </header>
@@ -50,7 +50,9 @@ export function HowItWorks({ boot, onBack, onSettingsSaved }: { boot: BootstrapR
         </div>
         <div className="rg-card rg-stack rg-stack--tight">
           <h2 className="rg-heading-3">3. Missing data is never “safe”</h2>
-          <p className="rg-muted">Unavailable or unlinked evidence lowers confidence. With too little evidence the verdict is “Needs investigation”, even when the score is low.</p>
+          <p className="rg-muted">
+            Unavailable or unlinked evidence lowers confidence. With too little evidence the verdict is “Needs investigation”, even when the score is low. Admins can mark sources the team does not use as optional; anything those sources do report still counts.
+          </p>
         </div>
         <div className="rg-card rg-stack rg-stack--tight">
           <h2 className="rg-heading-3">4. Ask anywhere, decide with an audit trail</h2>
@@ -193,6 +195,7 @@ function SettingsCard({ boot, onSaved }: { boot: BootstrapResponse; onSaved: (se
     minCoveragePercent: String(boot.settings.minCoveragePercent),
     minConfidenceForGo: String(boot.settings.minConfidenceForGo),
   });
+  const [optionalEvidence, setOptionalEvidence] = useState<EvidenceCategory[]>(boot.settings.optionalEvidence ?? []);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<unknown>();
   const [saved, setSaved] = useState(false);
@@ -214,6 +217,7 @@ function SettingsCard({ boot, onSaved }: { boot: BootstrapResponse; onSaved: (se
         staleAfterDays: Number(form.staleAfterDays),
         minCoveragePercent: Number(form.minCoveragePercent),
         minConfidenceForGo: Number(form.minConfidenceForGo),
+        optionalEvidence,
       });
       onSaved(result);
       setSaved(true);
@@ -222,6 +226,13 @@ function SettingsCard({ boot, onSaved }: { boot: BootstrapResponse; onSaved: (se
     } finally {
       setSaving(false);
     }
+  };
+
+  const toggleOptional = (category: EvidenceCategory) => {
+    setSaved(false);
+    setOptionalEvidence((current) =>
+      current.includes(category) ? current.filter((c) => c !== category) : OPTIONAL_EVIDENCE_CATEGORIES.filter((c) => c === category || current.includes(c)),
+    );
   };
 
   const field = (key: keyof typeof form, label: string, type: 'text' | 'number' = 'number', help?: string) => (
@@ -253,6 +264,28 @@ function SettingsCard({ boot, onSaved }: { boot: BootstrapResponse; onSaved: (se
         {field('minCoveragePercent', 'Minimum evidence coverage for Go (%)')}
         {field('minConfidenceForGo', 'Minimum confidence for Go (%)')}
       </div>
+      <fieldset className="rg-fieldset">
+        <legend className="rg-label">Optional evidence sources</legend>
+        <p className="rg-subtlest" id="rg-optional-help">
+          Tick the sources your team does not connect to Jira. When an optional source is not configured or has nothing linked, it no longer lowers
+          coverage or confidence. Anything it does report still counts, and errors or partial results still lower confidence. Work items and dependencies
+          are always required.
+        </p>
+        <div className="rg-row">
+          {OPTIONAL_EVIDENCE_CATEGORIES.map((category) => (
+            <label key={category} className="rg-checkbox">
+              <input
+                type="checkbox"
+                checked={optionalEvidence.includes(category)}
+                onChange={() => toggleOptional(category)}
+                disabled={!editable || saving}
+                aria-describedby="rg-optional-help"
+              />
+              {sentenceCase(EVIDENCE_LABELS[category])}
+            </label>
+          ))}
+        </div>
+      </fieldset>
       {error ? <ErrorState error={error} /> : null}
       {editable ? (
         <div className="rg-row">

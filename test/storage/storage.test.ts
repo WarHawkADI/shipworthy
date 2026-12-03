@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { assessRelease, summarizeAssessment } from '../../src/core/assessment';
 import { AssessmentRepository, fitForStorage } from '../../src/storage/assessments';
 import { DecisionRepository } from '../../src/storage/decisions';
@@ -200,7 +200,8 @@ describe('storage size guard', () => {
       big.findings.map((f) => [f.fingerprint, f.contribution, f.relatedIssueKeys]),
     );
 
-    const next = assessRelease(healthyContext(), { now: new Date(NOW.getTime() + 60_000) });
+    const nextAt = new Date(NOW.getTime() + 60_000);
+    const next = assessRelease(healthyContext({ collectedAt: nextAt.toISOString() }), { now: nextAt });
     await repo.save(scope, next, summarizeAssessment(next));
     expect(await partKeys()).toBe(0);
     expect((await repo.getLatest(scope, 'REL', '10001'))?.assessmentId).toBe(next.assessmentId);
@@ -222,9 +223,10 @@ describe('storage size guard', () => {
     const repo = new AssessmentRepository(store);
     const a = assessRelease(healthyContext(), { now: NOW });
     await repo.save({ mode: 'demo' }, a, summarizeAssessment(a));
-    const key = buildKey('assessment', 'demo', 'shared', 'REL', '10001');
-    const { scopeIssueKeys: _keys, scopeComponentNames: _names, ...legacy } = (await store.get<typeof a>(key))!;
-    await store.set(key, { ...legacy, schemaVersion: 1 });
+    const prefix = `${buildKey('assessment', 'demo', 'shared', 'REL', '10001')}:`;
+    const [head] = (await store.listByPrefix<typeof a>(prefix, { limit: 1 })).items;
+    expect(head).toBeDefined();
+    await store.set(head!.key, { ...head!.value, schemaVersion: 1 });
     expect(await repo.getLatest({ mode: 'demo' }, 'REL', '10001')).toBeUndefined();
   });
 
@@ -235,6 +237,151 @@ describe('storage size guard', () => {
       code: 'TOO_LARGE',
       hint: expect.stringContaining('Split the release'),
     });
+  });
+
+  it('cleans split parts and preserves the old head when a new head commit fails', async () => {
+    class FailHeadStore extends MemoryKeyValueStore {
+      failNextHead = false;
+      override async set<T>(key: string, value: T, options?: { ttlSeconds?: number }): Promise<void> {
+        if (this.failNextHead && key.startsWith('rg1:assessment:')) {
+          throw new Error('injected head failure');
+        }
+        return super.set(key, value, options);
+      }
+    }
+    const store = new FailHeadStore();
+    const repo = new AssessmentRepository(store, { valueBytes: 50_000, maxFindingParts: 100 });
+    const scope = { mode: 'demo' as const };
+    const old = assessRelease(healthyContext(), { now: NOW });
+    await repo.save(scope, old, summarizeAssessment(old));
+
+    store.failNextHead = true;
+    const big = hugeAssessment(300, 300, 300);
+    await expect(repo.save(scope, big, summarizeAssessment(big))).rejects.toThrow('injected head failure');
+    expect((await repo.getLatest(scope, 'REL', '10001'))?.assessmentId).toBe(old.assessmentId);
+    expect((await store.listByPrefix('rg1:assessment-part:', { limit: 100 })).items).toEqual([]);
+  });
+
+  it('keeps a committed assessment readable when its summary index update fails', async () => {
+    class FailIndexStore extends MemoryKeyValueStore {
+      override async set<T>(key: string, value: T, options?: { ttlSeconds?: number }): Promise<void> {
+        if (key.startsWith('rg1:summary:')) throw new Error('injected index failure');
+        return super.set(key, value, options);
+      }
+    }
+    const store = new FailIndexStore();
+    const repo = new AssessmentRepository(store);
+    const assessment = assessRelease(healthyContext(), { now: NOW });
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    await expect(repo.save({ mode: 'demo' }, assessment, summarizeAssessment(assessment))).resolves.toEqual(assessment);
+    expect((await repo.getLatest({ mode: 'demo' }, 'REL', '10001'))?.assessmentId).toBe(assessment.assessmentId);
+    expect(
+      (await repo.listSummaries({ mode: 'demo' }, 'REL')).get('10001')?.summary.assessmentId,
+    ).toBe(assessment.assessmentId);
+    expect(logged).toHaveBeenCalledWith(
+      '[shipworthy] assessment committed but its summary index update failed',
+      expect.any(Error),
+    );
+    logged.mockRestore();
+  });
+
+  it('keeps the newest evidence authoritative when an older concurrent assessment finishes last', async () => {
+    const store = new MemoryKeyValueStore();
+    const repo = new AssessmentRepository(store);
+    const scope = { mode: 'live' as const, viewerId: 'u1' };
+    const olderAt = new Date(NOW.getTime() - 60_000);
+    const older = assessRelease(healthyContext({ collectedAt: olderAt.toISOString() }), { now: olderAt });
+    const newer = assessRelease(
+      healthyContext({ collectedAt: NOW.toISOString(), issues: [issue('REL-1'), issue('REL-2', { summary: 'New evidence' })] }),
+      { now: NOW },
+    );
+
+    await repo.save(scope, newer, summarizeAssessment(newer));
+    await repo.save(scope, older, summarizeAssessment(older));
+
+    expect((await repo.getLatest(scope, 'REL', '10001'))?.assessmentId).toBe(newer.assessmentId);
+    expect((await repo.listSummaries(scope, 'REL')).get('10001')?.summary.assessmentId).toBe(newer.assessmentId);
+  });
+
+  it('does not let an earlier save prune a newer head that committed during its cleanup', async () => {
+    let headLists = 0;
+    let markPaused: (() => void) | undefined;
+    let resume: (() => void) | undefined;
+    const paused = new Promise<void>((resolve) => {
+      markPaused = resolve;
+    });
+    const resumed = new Promise<void>((resolve) => {
+      resume = resolve;
+    });
+    class PausingStore extends MemoryKeyValueStore {
+      override async listByPrefix<T>(prefix: string, options?: { limit?: number; cursor?: string }) {
+        if (prefix.startsWith('rg1:assessment:') && !prefix.startsWith('rg1:assessment-current:')) {
+          headLists += 1;
+          if (headLists === 2) {
+            markPaused?.();
+            await resumed;
+          }
+        }
+        return super.listByPrefix<T>(prefix, options);
+      }
+    }
+    const store = new PausingStore();
+    const repo = new AssessmentRepository(store);
+    const scope = { mode: 'live' as const, viewerId: 'u1' };
+    const olderAt = new Date(NOW.getTime() - 60_000);
+    const older = assessRelease(healthyContext({ collectedAt: olderAt.toISOString() }), { now: olderAt });
+    const newer = assessRelease(healthyContext(), { now: NOW });
+
+    const olderSave = repo.save(scope, older, summarizeAssessment(older));
+    await paused;
+    await repo.save(scope, newer, summarizeAssessment(newer));
+    resume?.();
+
+    expect((await olderSave).assessmentId).toBe(newer.assessmentId);
+    expect((await repo.getLatest(scope, 'REL', '10001'))?.assessmentId).toBe(newer.assessmentId);
+    expect((await repo.listSummaries(scope, 'REL')).get('10001')?.summary.assessmentId).toBe(newer.assessmentId);
+  });
+
+  it('does not delete parts from a previously committed split assessment when a retry fails', async () => {
+    class FailNextHead extends MemoryKeyValueStore {
+      fail = false;
+      override async set<T>(key: string, value: T, options?: { ttlSeconds?: number }): Promise<void> {
+        if (this.fail && key.startsWith('rg1:assessment:')) throw new Error('injected retry failure');
+        return super.set(key, value, options);
+      }
+    }
+    const store = new FailNextHead();
+    const repo = new AssessmentRepository(store, { valueBytes: 50_000, maxFindingParts: 100 });
+    const scope = { mode: 'demo' as const };
+    const big = hugeAssessment(300, 300, 300);
+    await repo.save(scope, big, summarizeAssessment(big));
+
+    store.fail = true;
+    await expect(repo.save(scope, big, summarizeAssessment(big))).rejects.toThrow('injected retry failure');
+    store.fail = false;
+    expect((await repo.getLatest(scope, 'REL', '10001'))?.findings).toHaveLength(big.findings.length);
+  });
+
+  it('rolls back a new head when publishing its recency cursor fails', async () => {
+    class FailNextCursor extends MemoryKeyValueStore {
+      fail = false;
+      override async set<T>(key: string, value: T, options?: { ttlSeconds?: number }): Promise<void> {
+        if (this.fail && key.startsWith('rg1:assessment-current:')) throw new Error('injected cursor failure');
+        return super.set(key, value, options);
+      }
+    }
+    const store = new FailNextCursor();
+    const repo = new AssessmentRepository(store);
+    const scope = { mode: 'demo' as const };
+    const first = assessRelease(healthyContext(), { now: NOW });
+    await repo.save(scope, first, summarizeAssessment(first));
+
+    const changed = assessRelease(healthyContext({ issues: [issue('REL-1')] }), { now: NOW });
+    store.fail = true;
+    await expect(repo.save(scope, changed, summarizeAssessment(changed))).rejects.toThrow('injected cursor failure');
+    store.fail = false;
+    expect((await repo.getLatest(scope, 'REL', '10001'))?.assessmentId).toBe(first.assessmentId);
   });
 });
 

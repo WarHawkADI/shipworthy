@@ -12,7 +12,7 @@
  */
 import persisted from './persisted-queries.json';
 
-export const PULL_REQUESTS_QUERY = `query releaseGatekeeper_issuePullRequests($id: ID!, $after: String) {
+export const PULL_REQUESTS_QUERY = `query shipworthy_issuePullRequests($id: ID!, $after: String) {
   jiraWorkItemLinkedExternalPullRequests(id: $id, first: 25, after: $after) {
     edges {
       node {
@@ -32,7 +32,7 @@ export const PULL_REQUESTS_QUERY = `query releaseGatekeeper_issuePullRequests($i
   }
 }`;
 
-export const DEPLOYMENTS_QUERY = `query releaseGatekeeper_issueDeployments($id: ID!, $after: String) {
+export const DEPLOYMENTS_QUERY = `query shipworthy_issueDeployments($id: ID!, $after: String) {
   jiraWorkItemLinkedExternalDeployments(id: $id, first: 25, after: $after) {
     edges {
       node {
@@ -105,8 +105,8 @@ function persistedQuery(operation: string, fragment: string): string {
 }`;
 }
 
-export const PERSISTED_VULNERABILITIES_QUERY = persistedQuery('releaseGatekeeper_issueVulnerabilities', VULNERABILITY_FIELDS);
-export const PERSISTED_BUILDS_QUERY = persistedQuery('releaseGatekeeper_issueBuilds', BUILD_FIELDS);
+export const PERSISTED_VULNERABILITIES_QUERY = persistedQuery('shipworthy_issueVulnerabilities', VULNERABILITY_FIELDS);
+export const PERSISTED_BUILDS_QUERY = persistedQuery('shipworthy_issueBuilds', BUILD_FIELDS);
 
 /**
  * Cypher registered once as persisted queries by an app contributor

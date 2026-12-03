@@ -1,6 +1,6 @@
 import type { Severity } from '../models/common';
 import type { RiskLevel } from '../models/assessment';
-import type { CoverageState } from '../models/evidence';
+import type { CoverageState, EvidenceCategory } from '../models/evidence';
 import type { RiskCategory } from '../models/finding';
 import type { CategoryPolicy, GateRule, ScoringPolicy } from '../models/policy';
 import { RISK_CATEGORIES } from '../models/finding';
@@ -72,6 +72,7 @@ export const DEFAULT_POLICY: ScoringPolicy = {
       documentation: 0.25,
     },
     requiredCategories: ['issues', 'dependencies'],
+    optionalCategories: [],
     minCoveragePercent: 60,
     minConfidenceForGo: 60,
   },
@@ -98,12 +99,36 @@ const COVERAGE_STATES: readonly CoverageState[] = [
   'error',
 ];
 
+/**
+ * Evidence sources an admin may mark as optional. Work items and dependencies
+ * are what a release is, so they can never be waived.
+ */
+export const OPTIONAL_EVIDENCE_CATEGORIES: readonly EvidenceCategory[] = EVIDENCE_CATEGORIES.filter(
+  (c) => !DEFAULT_POLICY.evidence.requiredCategories.includes(c),
+);
+
+/**
+ * Whether a gap in this source is waived by policy: the source is optional and
+ * it is not configured or has nothing linked. Errors, timeouts (`unavailable`)
+ * and partial results are never waived, because a source the team does use
+ * failing must not look safe.
+ */
+export function isWaivedEvidence(category: EvidenceCategory, state: CoverageState, policy: ScoringPolicy): boolean {
+  return (state === 'empty' || state === 'not_configured') && policy.evidence.optionalCategories.includes(category);
+}
+
 /** Admin-configurable subset of the policy (validated before use). */
 export interface PolicyOverrides {
   thresholds?: Partial<ScoringPolicy['thresholds']>;
   documentation?: Partial<ScoringPolicy['documentation']>;
-  evidence?: Partial<Pick<ScoringPolicy['evidence'], 'minCoveragePercent' | 'minConfidenceForGo'>>;
+  evidence?: Partial<Pick<ScoringPolicy['evidence'], 'minCoveragePercent' | 'minConfidenceForGo' | 'optionalCategories'>>;
   categories?: Partial<Record<RiskCategory, Partial<Pick<CategoryPolicy, 'weight' | 'cap'>>>>;
+}
+
+/** Keep only eligible categories, de-duplicated and in canonical order, so equal choices give equal policy versions. */
+export function normalizeOptionalCategories(value: unknown): EvidenceCategory[] {
+  if (!Array.isArray(value)) return [];
+  return OPTIONAL_EVIDENCE_CATEGORIES.filter((c) => value.includes(c));
 }
 
 /** Digest of everything in a policy except its name, so equal settings always get the same version. */
@@ -147,6 +172,7 @@ export function resolvePolicy(overrides?: PolicyOverrides | null): ScoringPolicy
       ...base.evidence,
       minCoveragePercent: clampNumber(overrides.evidence?.minCoveragePercent, 0, 100, base.evidence.minCoveragePercent),
       minConfidenceForGo: clampNumber(overrides.evidence?.minConfidenceForGo, 0, 100, base.evidence.minConfidenceForGo),
+      optionalCategories: normalizeOptionalCategories(overrides.evidence?.optionalCategories),
     },
   };
   // A customised policy is named after its content: different settings never share a version, and settings equal to the default keep the default version.
@@ -185,6 +211,9 @@ export function validatePolicy(policy: ScoringPolicy): string[] {
     if (credit < 0 || credit > 1) problems.push(`Coverage credit for ${state} must be within 0..1`);
   }
   if (policy.thresholds.conditionalGo >= policy.thresholds.noGo) problems.push('conditionalGo must be below noGo');
+  for (const category of policy.evidence.optionalCategories) {
+    if (policy.evidence.requiredCategories.includes(category)) problems.push(`Required evidence category ${category} cannot be optional`);
+  }
   for (const category of RISK_CATEGORIES) {
     const c = policy.categories[category];
     if (c.cap < 0 || c.weight < 0) problems.push(`Category ${category} has negative weight or cap`);

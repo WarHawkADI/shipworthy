@@ -49,6 +49,11 @@ export const DEFAULT_RETRY: RetryOptions = {
 /** Time kept free after a retry sleep so the retried request and the response can still complete. */
 const RETRY_RESERVE_MS = 2_000;
 
+/** Whether a new request may start with enough time left for a response. */
+export function hasRequestBudget(options: RetryOptions, reserveMs = RETRY_RESERVE_MS): boolean {
+  return options.remainingMs === undefined || options.remainingMs() >= reserveMs;
+}
+
 /** Parse a Retry-After header given in seconds or as an HTTP date. */
 export function retryAfterMs(header: string | null, now: number = Date.now()): number | undefined {
   if (!header) return undefined;

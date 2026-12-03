@@ -75,16 +75,20 @@ function PathSummary({ assessment, path, onSelect }: { assessment: ReleaseAssess
       <div className="rg-grow rg-stack rg-stack--tight">
         <strong>Path to Go</strong>
         <span>{message}</span>
-        {!toGo && path.evidenceGaps.length ? (
-          <ul className="rg-small" style={{ margin: 0, paddingLeft: 18 }}>
-            {path.evidenceGaps.map((gap) => (
-              <li key={gap}>{gap}</li>
-            ))}
-          </ul>
-        ) : null}
-        <span className="rg-subtlest rg-small">
-          Projected by the same engine, re-scoring every step so caps are respected. Projections assume today's evidence coverage.
+        <span className="rg-path__assumption">
+          Projection only — not a new release assessment. It assumes today's evidence coverage and confidence; re-assess after the real fixes
+          because new evidence may change the result.
         </span>
+        {!toGo && path.evidenceGaps.length ? (
+          <div className="rg-stack rg-stack--tight">
+            <strong className="rg-small">Evidence still needed</strong>
+            <ul className="rg-small" style={{ margin: 0, paddingLeft: 18 }}>
+              {path.evidenceGaps.map((gap) => (
+                <li key={gap}>{gap}</li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
       </div>
       {select ? (
         <button type="button" className="rg-button rg-button--small" onClick={() => onSelect(select)}>
@@ -129,6 +133,9 @@ function WhatIfPanel({
           <span className="rg-subtlest rg-small">
             {projected.remainingGates === 0 ? 'No release blockers left' : `${projected.remainingGates} release blocker(s) left`}
           </span>
+        </span>
+        <span className="rg-small rg-whatif__assumption">
+          Projection only, using today's evidence coverage and confidence. Re-assess the release after applying fixes.
         </span>
       </div>
       <button type="button" className="rg-button rg-button--subtle rg-button--small" onClick={onClear}>
@@ -197,7 +204,7 @@ export function RemediationTab({
           return (
             <li key={rec.id} className="rg-stack rg-stack--tight">
               <div className={`rg-card${checked ? ' rg-card--selected' : ''}`} style={{ padding: 16 }}>
-                <div className="rg-row rg-row--top" style={{ flexWrap: 'nowrap', gap: 16 }}>
+                <div className="rg-step__layout">
                   <input
                     type="checkbox"
                     className="rg-step__check"
@@ -206,7 +213,7 @@ export function RemediationTab({
                     aria-label={`Include step ${rec.rank} in the what-if: ${rec.title}`}
                   />
                   <span className="rg-step__number">{rec.rank}</span>
-                  <div className="rg-grow rg-stack rg-stack--tight">
+                  <div className="rg-grow rg-stack rg-stack--tight rg-step__body">
                     <div className="rg-row">
                       <strong>{rec.title}</strong>
                       <SeverityLozenge severity={rec.severity} />
@@ -217,7 +224,7 @@ export function RemediationTab({
                     {rec.rationale ? <span className="rg-subtlest">{rec.rationale}</span> : null}
                     {rec.owner ? <span className="rg-small">Suggested owner: {rec.owner}</span> : null}
                   </div>
-                  <div className="rg-stack rg-stack--tight" style={{ alignItems: 'flex-end', minWidth: 150, flex: '0 0 auto' }}>
+                  <div className="rg-stack rg-stack--tight rg-step__actions">
                     <span className="rg-strong" style={{ color: 'var(--rg-success)' }}>
                       −{points(rec.expectedScoreReduction)} pts
                     </span>

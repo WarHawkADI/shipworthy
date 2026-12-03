@@ -4,6 +4,8 @@
 **Decision:** All scoring lives in `src/core` as pure functions; the UI resolvers and the Rovo/MCP actions call the same `GatekeeperService`.
 **Why:** The brief requires identical answers across Jira, Rovo and MCP and forbids the LLM from computing risk. A test (`test/actions/actions.test.ts`) asserts the UI, Rovo and MCP paths return the same score for the same release.
 
+Cached scores are also policy- and evidence-configuration-bound. A cached assessment is reused only when its `policyVersion` and `evidenceConfigVersion` exactly match the current settings and deployment. Dashboard summaries and trend points from other versions are omitted, preventing a score, verdict and what-if from being assembled under different rules or collection sources.
+
 ## TD-2 Transparent, capped, additive scoring
 **Decision:** `points = category weight × severity multiplier`, per-category caps, clamp at 100, contributions scaled to sum to the score.
 
@@ -31,13 +33,17 @@ Severity multipliers: critical 1.0 · high 0.7 · medium 0.4 · low 0.15 · info
 **Decision:** Coverage states distinguish *empty* (source checked, nothing linked) from *unavailable / not configured / error*. Empty external sources earn only 25% confidence credit; unavailable sources produce evidence-gap findings. Dependencies are the exception (links come with the issues, so "no links" is a verified fact).
 **Why:** The most dangerous failure mode of a release gate is silently passing a release because an integration was disconnected.
 
+## TD-4a Optional evidence sources are an explicit, versioned waiver
+**Decision:** Jira admins can mark sources the team does not connect to Jira (pull requests, builds, deployments, vulnerabilities, components, documentation) as optional. When an optional source is *not configured* or has *nothing linked*, that gap is left out of confidence, an unconfigured one is left out of coverage, and no evidence-gap finding is raised. Everything else is unchanged: findings from the source's real data still score and gate; *error*, *unavailable* (including timeouts) and *partial* are never waived; work items and dependencies can never be optional. The choice is part of the policy, so it changes the policy version and forces re-assessment. Waived sources are labelled *Optional* on the Evidence tab and listed in the brief, and the agent report marks them `notCountedByPolicy`.
+**Why:** Without it, a team whose Jira has no CI or security-scanner integration can never get a Go: confidence stays below 60% however clean the release is. Lowering the global confidence bar would hide every gap; a per-source waiver hides only the gaps the team has explicitly said do not apply. Because coverage gives a checked, empty source full credit, removing it would *lower* coverage, so the two metrics waive different states. Confidence is a weighted average, so leaving a source out would lower it in the rare case where the remaining sources are weaker than the waived source's partial credit (for example when they all failed). Confidence is therefore the higher of "waived sources left out" and "every source counted", and "not counted" is reported only when leaving them out is what the score used. The option therefore never lowers coverage or confidence by construction, and a test checks it for every state of each optional source, with the other sources all in each possible state.
+
 ## TD-5 Counterfactual remediation impact
 **Decision:** A recommendation's expected score reduction is computed by re-scoring without the finding.
 **Why:** With caps, naive subtraction is wrong (fixing one of two capped blockers removes 18, not 22 points). Tested in `test/core/recommendations.test.ts`.
 
 ## TD-5a Path to Go and what-if are engine projections
 **Decision:** Each remediation step carries `projectedAfter`, the score and verdict once that step and every earlier step are done. Any set of fixes can be simulated. Both use `projectOutcome` in `src/core/what-if.ts`, which re-scores the remaining findings with the normal scoring and readiness rules. Evidence coverage and confidence stay as they are today.
-* The UI what-if runs this same code in the browser, on the assessment the user is looking at. Every assessment response carries the policy the server scored or refreshed it with, and the browser projects with that policy, never the one loaded at startup, so a threshold change cannot split the page between two policies. It is instant, and it can never re-collect evidence or overwrite the stored assessment.
+* The UI what-if runs this same code in the browser, on the assessment the user is looking at. Every assessment response carries the policy the server actually scored it with, and the browser projects with that policy, never the one loaded at startup. If settings change, the cache is invalidated and evidence is scored again before it is reused. It is instant, and it can never re-collect evidence or overwrite the stored assessment.
 * `simulate_release_fixes` (Rovo/MCP) runs it on the server, on the same assessment that `assess_release_readiness` reports when that is less than 15 minutes old.
 * `computePathToGo` reuses the stored per-step projections and computes any later steps on demand, so "steps to Go" is exact even beyond the stored steps. When fixing everything still cannot reach Go, it reports the missing evidence instead of the findings.
 **Why:**
@@ -47,6 +53,7 @@ Severity multipliers: critical 1.0 · high 0.7 · medium 0.4 · low 0.15 · info
 ## TD-5b Time budget per invocation
 **Decision:** Each invocation gets a time budget below the Forge runtime limit: 20 s for UI resolvers (limit 25 s) and 45 s for actions (limit 55 s).
 * Teamwork Graph lookups, which are ordered by work item priority, stop starting when less than 3 s remains.
+* Jira JQL pagination, component lookups and Confluence runbook searches check the same budget before each new request. Pagination can return a partial set; an exhausted optional-source lookup becomes partial or unavailable coverage.
 * Retries never sleep past the budget.
 * Skipped work is reported as *partial* or *unavailable* coverage with a precise message.
 
@@ -56,7 +63,9 @@ Severity multipliers: critical 1.0 · high 0.7 · medium 0.4 · low 0.15 · info
 **Decision:**
 * Stored assessments carry `schemaVersion`; records written by older versions are treated as not cached.
 * `scopeIssueKeys`, `scopeComponentNames` and `entityCounts` are never trimmed.
-* Very large assessments are compacted (evidence lists, lower-ranked finding details) and, if still too big, split across KVS values that are keyed by assessment ID and written before the record that references them.
+* Very large assessments are compacted (evidence lists, lower-ranked finding details) and, if still too big, split across KVS values that are keyed by a unique write record and written before the record that references them.
+* Assessment heads are immutable candidates. A recency cursor selects the current record, especially for same-time updates, while reads choose the newest `evidenceCollectedAt` value so a slower older collection cannot overwrite fresher evidence. Pruning re-reads authority and never removes a different same-time assessment.
+* A part or head failure cleans up only that new write. A cursor failure rolls back the provisional head; once publication succeeds, a failed summary/history index update is logged but cannot make the dashboard use the stale index because summaries fall back to the committed cursor/head.
 
 **Why:**
 * Forge KVS caps a value at 240 KiB.
@@ -77,17 +86,19 @@ Severity multipliers: critical 1.0 · high 0.7 · medium 0.4 · low 0.15 · info
 ## TD-9 Append-only decision audit
 **Decision:** Each decision is a new KVS key written with `FAIL_IF_EXISTS`; sequence numbers are gap-free and robust to concurrent writers and stale listings. Overrides of the engine recommendation are flagged. The stored assessment snapshot is aggregate-only (no entity titles).
 
+Jira and agent callers can bind a decision to the assessment just reviewed by sending its ID. The service compares that ID immediately before appending. A mismatch returns `CONFLICT`, not an audit entry; the UI reloads the changed evidence and requires a second confirmation. Invocation identity and the Teamwork Graph cloud ID come only from trusted Forge context, never action payload data.
+
 ## TD-10 Demo data as a separate, labelled data source
 **Decision:** A synthetic "Payments Platform" workspace (`mode: 'demo'`) with reversible remediation patches. Every demo evidence item has `source: 'demo'`; the UI, Rovo and MCP outputs say "DEMO DATA".
 **Why:** The 5-minute judge demo must be reproducible on any site without depending on connected dev tools, while never mixing synthetic and live data.
 
 ## TD-11 Custom UI (React) rather than UI Kit
-**Decision:** One Vite/React 19 bundle for the project page and the issue panel, styled with Atlassian design tokens (`view.theme.enable()`), so it follows light and dark themes.
+**Decision:** One Vite/React 19 bundle for the project page and the issue panel, styled with Atlassian design tokens (`view.theme.enable()`), so it follows light and dark themes. Route changes and issue navigation hide stale results immediately, and the blast-radius SVG has a semantic entity/relationship view for non-visual interaction.
 **Why:** The dashboard needs gauges, stacked bars, sparklines and dense tables. A browser preview (`--mode preview`) runs the real engine against the demo workspace for fast iteration and tests.
 
 ## TD-12 Toolchain
 * TypeScript 6.0 (typescript-eslint does not support 7.x yet); the Forge CLI's bundler (ts-loader) compiles it successfully.
-* Node 22 runtime (`nodejs22.x`, arm64). Forge CLI 16 requires Node ≥ 22.23.4.
+* Node 22 runtime (`nodejs22.x`, arm64). Forge CLI 16 refuses to start on Node older than 22.23.4 (or 24.22.1); `npm run preflight` checks this and the other deploy prerequisites.
 * Vitest 5 (backend in Node, UI in jsdom), ESLint 10.
 
 ## TD-13 Cross-product compatibility for Confluence

@@ -21,6 +21,7 @@ export const ISSUE_KEY_PATTERN = /^[A-Z][A-Z0-9_]{0,254}-[1-9][0-9]{0,9}$/;
 const LIVE_RELEASE_ID_PATTERN = /^[0-9]{1,18}$/;
 const DEMO_RELEASE_ID_PATTERN = /^demo-[a-z0-9.-]{1,40}$/;
 const PATCH_ID_PATTERN = /^[a-z0-9-]{1,64}$/;
+const ASSESSMENT_ID_PATTERN = /^(?:demo|live)-[a-z0-9.-]{1,64}-[a-z0-9]+-[a-f0-9]{8}$/i;
 const MAX_JUSTIFICATION = 2000;
 const MIN_JUSTIFICATION = 10;
 const MAX_RELEASE_REF = 120;
@@ -105,6 +106,14 @@ export function parseBoolean(value: Unknown, fallback = false): boolean {
 export function parseOptionalText(value: Unknown, field: string, max = 120): string | undefined {
   const s = str(value, field, { required: false, max });
   return s === undefined ? undefined : sanitizeText(s);
+}
+
+export function parseAssessmentId(value: Unknown, field = 'expectedAssessmentId'): string | undefined {
+  const s = parseOptionalText(value, field, 160);
+  if (s && !ASSESSMENT_ID_PATTERN.test(s)) {
+    throw new ValidationError(`${field} is not a valid assessment identifier`, field);
+  }
+  return s;
 }
 
 export function parsePatchId(value: Unknown): string {

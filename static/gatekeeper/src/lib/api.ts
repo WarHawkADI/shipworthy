@@ -32,10 +32,10 @@ async function call<T>(key: string, payload: Record<string, unknown> = {}): Prom
   try {
     response = await invoke(key, payload);
   } catch {
-    throw new ApiCallError('NETWORK', 'Could not reach the Release Gatekeeper backend.', 'Check your connection and retry.');
+    throw new ApiCallError('NETWORK', 'Could not reach the Shipworthy backend.', 'Check your connection and retry.');
   }
   const body = isApiResult<T>(response) ? response : isApiResult<T>((response as { body?: unknown })?.body) ? (response as { body: ApiResult<T> }).body : undefined;
-  if (!body) throw new ApiCallError('INTERNAL', 'Unexpected response from the Release Gatekeeper backend.');
+  if (!body) throw new ApiCallError('INTERNAL', 'Unexpected response from the Shipworthy backend.');
   if (!body.ok) throw new ApiCallError(body.error.code, body.error.message, body.error.hint);
   return body.data;
 }
@@ -51,8 +51,13 @@ export const api = {
   getIssueRisk: (mode: DataSourceMode, options: { issueKey?: string; releaseId?: string; refresh?: boolean }) =>
     call<IssueRiskResponse>('getIssueRisk', { mode, ...options }),
   listDecisions: (mode: DataSourceMode, releaseId: string) => call<DecisionRecord[]>('listDecisions', { mode, releaseId }),
-  recordDecision: (mode: DataSourceMode, releaseId: string, decision: ReleaseDecisionValue, justification: string) =>
-    call<DecisionRecord>('recordDecision', { mode, releaseId, decision, justification }),
+  recordDecision: (
+    mode: DataSourceMode,
+    releaseId: string,
+    decision: ReleaseDecisionValue,
+    justification: string,
+    expectedAssessmentId: string,
+  ) => call<DecisionRecord>('recordDecision', { mode, releaseId, decision, justification, expectedAssessmentId }),
   applyDemoPatch: (patchId: string) => call<AssessmentResponse>('applyDemoPatch', { patchId }),
   resetDemo: () => call<DemoStateResponse>('resetDemo'),
   saveSettings: (input: Record<string, unknown>) => call<PublicSettings>('saveSettings', input),

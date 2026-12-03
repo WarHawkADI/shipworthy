@@ -1,13 +1,13 @@
 modules:
   jira:projectPage:
-    - key: release-gatekeeper-page
-      title: Release Gatekeeper
+    - key: shipworthy-page
+      title: Shipworthy
       icon: resource:gatekeeper-ui;icon.svg
       resource: gatekeeper-ui
       resolver:
         function: resolver
   jira:issuePanel:
-    - key: release-gatekeeper-issue-panel
+    - key: shipworthy-issue-panel
       title: Release risk
       icon: resource:gatekeeper-ui;icon.svg
       resource: gatekeeper-ui
@@ -21,7 +21,7 @@ modules:
       function: list-releases-fn
       actionVerb: GET
       description: >-
-        List the releases (Jira fix versions) of a project with their latest Release Gatekeeper
+        List the releases (Jira fix versions) of a project with their latest Shipworthy
         risk score, verdict and Go/No-Go decision. Use it to find a release id or name.
       inputs:
         projectKey:
@@ -136,6 +136,11 @@ modules:
           type: string
           required: true
           description: The user's reason for the decision, at least 10 characters. Never invent one.
+        expectedAssessmentId:
+          title: Expected assessment
+          type: string
+          required: false
+          description: Assessment id just reviewed by the caller. If the evidence changes, the decision is rejected so the user can review the newer assessment.
         projectKey:
           title: Project key
           type: string
@@ -196,8 +201,8 @@ modules:
           description: '"live" (default) for this site, or "demo" for the synthetic Payments Platform demo workspace.'
 
   rovo:agent:
-    - key: release-gatekeeper-agent
-      name: Release Gatekeeper
+    - key: shipworthy-agent
+      name: Shipworthy
       description: >-
         Tells you whether a Jira release is safe to deploy, why it is blocked and what to fix first,
         using a deterministic, evidence-based risk assessment.
@@ -238,8 +243,8 @@ modules:
           - simulate_release_fixes
 
   rovo:mcp:
-    - key: release-gatekeeper-mcp
-      name: Release Gatekeeper
+    - key: shipworthy-mcp
+      name: Shipworthy
       tools:
         - analyze_release_blast_radius
         - get_release_readiness_report

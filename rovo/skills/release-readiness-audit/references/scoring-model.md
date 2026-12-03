@@ -1,6 +1,6 @@
 # Scoring model (deterministic)
 
-Release Gatekeeper calculates every number below in code. The same engine and policy are used by the Jira UI, the Rovo agent and the MCP tools, so they always agree.
+Shipworthy calculates every number below in code. The same engine and policy are used by the Jira UI, the Rovo agent and the MCP tools, so they always agree.
 
 ## Risk score (0-100)
 
@@ -55,6 +55,15 @@ Admins can change the thresholds; the report includes the `policyVersion` used.
 | partial | Some lookups failed or results were capped. |
 | not_configured | The integration is not set up on this site (for example Confluence not connected). |
 | unavailable / error | The source could not be reached. |
+
+### Optional sources (admin policy)
+
+Admins can mark sources the team does not connect to Jira (pull requests, builds, deployments, vulnerabilities, components, documentation) as **optional**. Work items and dependencies can never be optional.
+
+- When an optional source is `not_configured` or `empty`, the gap does not lower coverage or confidence and raises no finding. The report marks it with `optional: true` and `notCountedByPolicy: true`.
+- Anything an optional source does report is still scored and can still force No-Go.
+- `error`, `unavailable` and `partial` are never waived, even for optional sources.
+- The area is still **unverified**. Say so, and say that the team's policy does not require it.
 
 ## Projections (path to Go and what-if)
 

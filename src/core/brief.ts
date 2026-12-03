@@ -2,6 +2,7 @@ import type { ReleaseAssessment, RiskLevel } from '../models/assessment';
 import type { DecisionRecord } from '../models/decision';
 import type { ScoringPolicy } from '../models/policy';
 import { STATUS_LABEL } from './delta';
+import { EVIDENCE_LABELS } from './findings';
 import { computePathToGo, projectionInput, type PathToGo } from './what-if';
 import { safeHttpUrl } from '../utils/safety';
 import { round1 } from '../utils/text';
@@ -121,13 +122,18 @@ export function toReadinessBrief(assessment: ReleaseAssessment, policy: ScoringP
     `Risk ${assessment.score}/100 (${LEVEL_LABEL[assessment.riskLevel]}) · confidence ${assessment.confidence.score}% (${assessment.confidence.level}) · evidence coverage ${assessment.coverage.percent}% · assessed ${utc(assessment.assessedAt)}`,
   );
   if (assessment.mode === 'demo') lines.push('', '_Demo workspace: synthetic data, not read from this site._');
+  const waived = assessment.coverage.categories.filter((c) => c.waived).map((c) => EVIDENCE_LABELS[c.category]);
+  if (waived.length > 0) lines.push('', `_Optional by policy, so these gaps do not lower coverage or confidence: ${waived.join(', ')}. These areas are unverified._`);
 
   lines.push('', escapeMarkdown(readiness.headline));
   for (const reason of readiness.reasons.slice(0, MAX_REASONS)) lines.push(`- ${escapeMarkdown(reason)}`);
   if (readiness.reasons.length > MAX_REASONS) lines.push(`- …and ${readiness.reasons.length - MAX_REASONS} more`);
 
   const pathText = pathLine(assessment, path);
-  if (pathText) lines.push('', `**Path to Go:** ${pathText.charAt(0).toUpperCase()}${pathText.slice(1)}`);
+  if (pathText) {
+    lines.push('', `**Path to Go:** ${pathText.charAt(0).toUpperCase()}${pathText.slice(1)}`);
+    lines.push('_Projection only: assumes today’s evidence coverage and confidence. Re-assess after the fixes to confirm readiness._');
+  }
 
   const recs = assessment.recommendations;
   if (recs.length > 0) {
@@ -139,7 +145,7 @@ export function toReadinessBrief(assessment: ReleaseAssessment, policy: ScoringP
       const then = projected ? ` → ${projected.score}, ${STATUS_LABEL[projected.status]}` : '';
       lines.push(`${rec.rank}. ${escapeMarkdown(rec.title)}${owner}: −${round1(rec.expectedScoreReduction)} pts${then}`);
     });
-    if (recs.length > listed) lines.push('', `…and ${recs.length - listed} more ${recs.length - listed === 1 ? 'step' : 'steps'} in Release Gatekeeper.`);
+    if (recs.length > listed) lines.push('', `…and ${recs.length - listed} more ${recs.length - listed === 1 ? 'step' : 'steps'} in Shipworthy.`);
   }
 
   if (options.decision) lines.push('', ...decisionLines(options.decision, assessment));
@@ -151,7 +157,7 @@ export function toReadinessBrief(assessment: ReleaseAssessment, policy: ScoringP
       : `policy ${escapeMarkdown(policy.version)} (findings collected under ${escapeMarkdown(assessment.policyVersion)}; re-assess to apply it fully)`;
   lines.push(
     '',
-    `_Deterministic assessment by Release Gatekeeper · engine ${escapeMarkdown(assessment.engineVersion)} · ${policyText} · assessment ${escapeMarkdown(assessment.assessmentId)}_`,
+    `_Deterministic assessment by Shipworthy · engine ${escapeMarkdown(assessment.engineVersion)} · ${policyText} · assessment ${escapeMarkdown(assessment.assessmentId)}_`,
   );
   return lines.join('\n');
 }

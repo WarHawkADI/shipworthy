@@ -99,7 +99,7 @@ export function determineReadiness(input: ReadinessInput): Readiness {
     headline: `Go: no release-blocking risks found (risk ${score}, ${confidence.score}% confidence)`,
     reasons:
       minor.length > 0
-        ? [`${plural(minor.length, 'minor finding')} remain; review them after release.`]
+        ? [`${plural(minor.length, 'minor finding')} ${minor.length === 1 ? 'remains; review it' : 'remain; review them'} after release.`]
         : ['All readiness checks passed with verified evidence.'],
   };
 }

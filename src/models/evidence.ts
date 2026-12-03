@@ -47,6 +47,10 @@ export interface CategoryCoverage {
   message?: string;
   /** Most recent timestamp seen in the evidence itself (e.g. last deployment). */
   latestSignalAt?: string;
+  /** Set by the engine: the scoring policy marks this source as optional. */
+  optional?: boolean;
+  /** Set by the engine: an optional source that is not configured or has nothing linked, so the gap does not lower coverage or confidence. */
+  waived?: boolean;
 }
 
 export interface IssueEvidence {

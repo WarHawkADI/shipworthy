@@ -11,8 +11,8 @@ export function toApiError(error: unknown): ApiErrorBody {
   if (isConsentError(error)) {
     return {
       code: 'CONSENT_REQUIRED',
-      message: 'Release Gatekeeper needs your permission to read data on your behalf.',
-      hint: 'Open Release Gatekeeper from a Jira project once and choose "Allow access", then try again.',
+      message: 'Shipworthy needs your permission to read data on your behalf.',
+      hint: 'Open Shipworthy from a Jira project once and choose "Allow access", then try again.',
     };
   }
   if (error instanceof IntegrationError) {
@@ -35,7 +35,7 @@ export async function toResult<T>(work: () => Promise<T>, label: string): Promis
     const body = toApiError(error);
     if (body.code === 'INTERNAL' || body.code === 'UPSTREAM') {
       // Logged for operators via `forge logs`; never returned to the caller.
-      console.error(`[release-gatekeeper] ${label} failed`, error instanceof Error ? `${error.name}: ${error.message}` : 'non-error thrown');
+      console.error(`[shipworthy] ${label} failed`, error instanceof Error ? `${error.name}: ${error.message}` : 'non-error thrown');
     }
     return { ok: false, error: body };
   }
