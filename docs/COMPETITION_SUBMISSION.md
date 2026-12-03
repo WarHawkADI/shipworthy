@@ -141,6 +141,84 @@ Add these tags one by one (22 of 25):
 3. **Judge setup**: <https://github.com/WarHawkADI/shipworthy/blob/main/docs/JUDGE_SETUP.md>
 4. **Install in Jira** (Forge Sharing link, Jira with optional Confluence): <https://developer.atlassian.com/console/install/f53a123a-592d-4df4-8a84-c22536d07abf?signature=AYABeD73bjcaCOLP%2FO9uGJWMm50AAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBEHCVEtmajVEb969bLtizzgAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDPGRW5caLhflEJb%2BUgIBEIA7L%2B%2FnL8vlrOG1GXqQ5obYgUa8sevuMHaHd2dNRzKgMJe5vKRascoH0JusdB0FiP4RptrW63lbLT8mdcoAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgHr8tca8P%2FMEJi446raGhf5AAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMG4Ape2bQnDm7uWKVAgEQgDuhJXul3Tynplkv9VNWhnE%2FLDSxvt4e1i4gOaklfD2zmQ9JByuDZ1Y7Bjd0g3Ewgi73%2B%2FCBS9yCmsv9OgAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAe6M62CYN3YH8uGXZMar4dIAAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAyn6Zuf8jZm9uhzraECARCAO2H0wreublk%2BIeTgsszukW1iStU3VjyTJrlHj6ftQANcTRi9Qu3DjGrpYYOZzDjVCYhRft%2FE5TzvQ4S4AgAAAAAMAAAQAAAAAAAAAAAAAAAAAEIV9Rm9yfs3gplQY6JKYXb%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADIlYaDfLm%2F1aaCbzssRrSILzXJGGUB9svb%2BeX4bhuHDugGb2ZJ5Zh9ZSTwKMz%2BTNk74yflrCSukgkACrERju05NYj0%3D&product=jira&product=confluence>
 
+## Devpost: Additional info (judges only)
+
+### App ID
+
+```
+ari:cloud:ecosystem::app/f53a123a-592d-4df4-8a84-c22536d07abf
+```
+
+### Testing instructions
+
+```
+Shipworthy needs no data setup: it includes a clearly labelled demo workspace with synthetic data.
+
+INSTALL (2 min)
+1. Open the installation link, choose your site, select Jira and approve the read-only scopes. Installing apps with Teamwork Graph scopes requires an organization admin.
+2. Optional: open the link again and choose Confluence to enable runbook checks.
+
+TRY IT IN JIRA (3 min)
+1. Open any Jira project, then Apps > Shipworthy in the project sidebar. On first open, click Allow access.
+2. Switch Data source to Demo workspace and click Assess 2 releases. v2.4.0 is No-Go (risk 91); v2.5.0 is Go (risk 4).
+3. Click Investigate on v2.4.0:
+   - Findings: each blocker shows what was found, why it matters, what is affected and the next step.
+   - Blast radius: hover PAY-231 to trace what it blocks; click PAY-201 to see its share of the risk (36%).
+   - Remediation plan: click "Select steps 1-3". The what-if shows 91 -> 23, No-Go -> Go with conditions.
+   - Findings: click "Simulate: resolve PAY-231". The release is re-assessed (91 -> 75) and "What changed" explains why.
+   - Decisions: record a No-Go with a reason. It appears in the append-only audit trail.
+4. The same work-item view (click PAY-201 anywhere) appears as the "Release risk" issue panel on work items.
+5. Click Reset demo in the top banner to start over.
+
+ROVO (1 min, Rovo-enabled site)
+Reset the demo first if you simulated fixes. Open Rovo Chat and choose the Shipworthy agent. Ask "Is v2.4.0 in the demo workspace safe to deploy?", then "What if we fix PAY-231 and the CVE?". Expected: 91 -> 45, still No-Go because PLAT-88 still blocks PAY-202, the same numbers as the Jira page.
+
+MCP (optional)
+An admin enables the tools: admin.atlassian.com > Apps > Sites > your site > Connected apps > Shipworthy > Tools. Then in Claude Code: claude mcp add --transport http shipworthy https://mcp.atlassian.com/forge/f53a123a-592d-4df4-8a84-c22536d07abf and run /mcp. Known Atlassian issue: if the client says the app "is not allowed to expose its tools", disconnect Confluence from the app, turn the tools off and on again, then reconnect Confluence.
+
+LIVE DATA
+Switch to Live data in any project with versions. Without development tools connected to Jira, a finished release shows Needs investigation, because missing evidence never counts as safe. Jira admins can mark unused sources as optional under How scoring works > Policy settings.
+
+NO TIME TO INSTALL?
+Browser demo (same UI and engine, demo data): https://warhawkadi.github.io/shipworthy/#/demo
+Full guide: https://github.com/WarHawkADI/shipworthy/blob/main/docs/JUDGE_SETUP.md
+```
+
+### Main technology requirement
+
+```
+Shipworthy is built entirely on Atlassian Forge: no external servers, no egress, read-only scopes, and every product read made as the signed-in user (asUser). Atlassian reported the deployed version as eligible for the Runs on Atlassian program. It integrates with:
+
+- Jira: a jira:projectPage (release dashboard and release detail) and a jira:issuePanel (each work item's share of its release's risk). Jira REST supplies versions, JQL search, issue links, components and permission checks.
+- Teamwork Graph: finds the pull requests and deployments linked to every work item in a release (curated queries) and its vulnerabilities and builds (persisted Cypher queries), with granular read:graph scopes. This evidence drives the risk score and the evidence-coverage model.
+- Rovo: a rovo:agent (Shipworthy) and a rovo:skill (release-readiness-audit), backed by seven action modules that call the deterministic engine, including a what-if simulator. The agent explains results; it never computes them.
+- Atlassian MCP: a rovo:mcp server exposing the same seven actions to Claude Code, Cursor or any MCP client, with the caller's permissions.
+- Confluence (optional): finds runbooks by label with CQL and flags missing or stale ones.
+- Forge platform: Custom UI (React), Forge functions, and Forge storage (KVS) for the assessment cache, policy settings and the append-only Go/No-Go audit trail.
+```
+
+### Why this track (Apps for Software Teams)
+
+```
+Shipworthy is built for the moment a software team decides whether to ship. It reads the engineering context teams already connect to Jira (blocking links, pull requests, builds, deployments, vulnerabilities, component ownership and runbooks) and turns it into a deterministic Go/No-Go for every Jira release, with its blast radius and the shortest path to Go. Its users are engineers, tech leads and release managers, and it meets them where they already work: in Jira, in Rovo, and in their IDE through MCP.
+```
+
+### Experience building with Forge
+
+```
+What worked well: one manifest gave us a Jira project page, an issue panel, a Rovo agent and skill, and an MCP server. The seven action modules are shared by Rovo and MCP, so every surface runs the same deterministic engine and reports the same score. asUser() made permission-correct reads straightforward, Forge storage was enough for caching and an append-only audit trail, and offline manifest validation plus the CLI's own bundler let us test everything in CI before deploying. The first production deploy passed forge lint and was reported eligible for Runs on Atlassian.
+
+What we struggled with: Teamwork Graph for new apps allows only curated or persisted queries, and a disabled scope returns empty results rather than an error, so we built a coverage model that separates "nothing linked" from "couldn't check". Forge's invocation time limits meant one shared time budget for all evidence collection. On Windows, forge login could not save credentials when Git's whoami.exe came before the Windows one on PATH. We also hit the acknowledged MCP exposure issue for apps connected to both Jira and Confluence, and app.rovo metadata becomes mandatory on 5 Jan 2027 while the current CLI schema still rejects it.
+
+What we would improve: a supported way for Jira apps to read component health, CLI support for app.rovo, clearer errors from the Windows credential store, and a way to test Rovo agents and MCP tools locally before deploying.
+```
+
+### AI tools used
+
+```
+Claude Code (Anthropic's Claude) as a coding assistant for implementation, tests, debugging and documentation. Kokoro, an open-weights text-to-speech model, for the demo video's narration.
+```
+
 ## Bonus write-ups
 
 **Best Agents (Rovo):** `rovo:agent` *Shipworthy*, with seven deterministic actions and the reusable `rovo:skill` `release-readiness-audit` (SKILL.md and reference files: scoring model, answer templates, tools). The agent is instructed never to compute scores, to treat missing evidence as unverified, to label demo data, and to confirm before recording decisions. It answers "what if" and "how do we get to Go" questions with engine projections (`simulate_release_fixes`, `pathToGo`) instead of LLM guesses.
