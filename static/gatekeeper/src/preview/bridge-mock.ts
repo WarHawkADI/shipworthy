@@ -32,6 +32,15 @@ const params = new URLSearchParams(window.location.search);
 const isPanel = params.get('module') === 'panel';
 const latency = Number(params.get('latency') ?? (import.meta.env.MODE === 'test' ? 0 : 350));
 
+// The hosted browser demo has no Jira site behind it, so first-time visitors start in the demo workspace.
+if (import.meta.env.MODE !== 'test') {
+  try {
+    if (!window.localStorage.getItem('shipworthy:mode')) window.localStorage.setItem('shipworthy:mode', 'demo');
+  } catch {
+    // Storage can be blocked; the visitor can still switch to the demo workspace.
+  }
+}
+
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export async function invoke(functionKey: string, payload?: Record<string, unknown>): Promise<unknown> {

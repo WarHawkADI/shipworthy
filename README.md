@@ -15,7 +15,7 @@
 ![247 automated tests](https://img.shields.io/badge/tests-247-1F845A)
 ![MIT license](https://img.shields.io/badge/license-MIT-44546F)
 
-[**Try it in two minutes**](#try-it-in-two-minutes) · [How it decides](#how-shipworthy-decides) · [Judge setup](docs/JUDGE_SETUP.md) · [Architecture](docs/ARCHITECTURE.md)
+[**Open the browser demo**](https://warhawkadi.github.io/shipworthy/#/demo) · [Try it in Jira](#try-it-in-two-minutes) · [How it decides](#how-shipworthy-decides) · [Judge setup](docs/JUDGE_SETUP.md) · [Architecture](docs/ARCHITECTURE.md)
 
 </div>
 
@@ -192,7 +192,7 @@ flowchart LR
 
 The full walkthrough, including MCP, is in [docs/JUDGE_SETUP.md](docs/JUDGE_SETUP.md).
 
-**No Atlassian site?** Run the real engine against the demo workspace in your browser:
+**No Atlassian site?** Open the **[browser demo](https://warhawkadi.github.io/shipworthy/#/demo)**: the same UI and scoring engine against the demo workspace, with nothing to install. Live data needs the app in Jira, so the browser demo shows the demo workspace only. To run it locally instead:
 
 ```bash
 npm install

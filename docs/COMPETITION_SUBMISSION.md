@@ -134,9 +134,10 @@ Add these tags one by one (22 of 25):
 
 ## Devpost: "Try it out" links
 
-1. **Install Shipworthy**: the Forge **Sharing** installation link (Developer console → Shipworthy → Distribution). Only available after `npm run deploy:production`.
-2. **Source code**: the public GitHub repository, once pushed. The README carries the judge quick start.
-3. **Judge setup**: the repository's `docs/JUDGE_SETUP.md` link, so judges land directly on the two-minute walkthrough.
+1. **Browser demo**: <https://warhawkadi.github.io/shipworthy/#/demo> (the real UI and engine on the demo workspace; nothing to install)
+2. **Source code**: <https://github.com/WarHawkADI/shipworthy>
+3. **Judge setup**: <https://github.com/WarHawkADI/shipworthy/blob/main/docs/JUDGE_SETUP.md>
+4. **Install in Jira**: the Forge **Sharing** installation link (Developer console → Shipworthy → Distribution), available after `npm run deploy:production`
 
 ## Bonus write-ups
 

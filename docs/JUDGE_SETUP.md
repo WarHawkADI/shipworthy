@@ -2,6 +2,8 @@
 
 Shipworthy works on any Jira Cloud site. **The reproducible Jira demo needs no tenant data setup beyond installing the app**: it includes a synthetic, clearly labelled demo workspace (project `PAY`, releases v2.4.0 and v2.5.0). Rovo and MCP are part of the full walkthrough and need the site requirements below. Live data works on any project with versions.
 
+**No time to install?** The [browser demo](https://warhawkadi.github.io/shipworthy/#/demo) runs the same UI and scoring engine against the demo workspace, so steps 2.3 to 2.6 below work there too. Rovo, MCP and live data need the installed app.
+
 ## Requirements
 
 | Feature | Requirement |
