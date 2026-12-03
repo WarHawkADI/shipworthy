@@ -76,3 +76,4 @@ If a live tool reports `CONSENT_REQUIRED`, open Shipworthy once in Jira and allo
 | Runbooks show "Not configured" | Connect the app to Confluence (install step 3) |
 | Vulnerabilities / builds show "Not configured" | The optional Teamwork Graph persisted queries are not enabled on this installation (see ADMIN_GUIDE.md) |
 | The agent is missing in Rovo | The site does not have Rovo activated |
+| MCP tools show *Enabled* in Atlassian Administration, but the client reports that the app "is not allowed to expose its tools" | A known Atlassian issue for apps connected to both Jira and Confluence ([report](https://community.developer.atlassian.com/t/rovo-mcp-external-endpoint-returns-not-allowed-to-expose-its-tools-when-enable-tools-is-turned-on-while-the-app-is-connected-to-jira-confluence/103670)). Disconnect Confluence from the app, turn the tools off and on again, then reconnect Confluence; the tools keep working |

@@ -16,7 +16,7 @@
 - [x] **Sharing** installation link created (Try it out link 4 below). Avoid redeploying after **5 Jan 2027**, when `app.rovo` metadata becomes mandatory and the current CLI cannot add it
 - [ ] Seed the live sandbox project for the video's live-data scene (`npm run seed:sandbox -- --apply`, see ADMIN_GUIDE.md)
 - [ ] Install from the link on a clean site and run through JUDGE_SETUP.md end to end
-- [ ] Enable MCP tools on the demo site and connect Claude Code (for the video)
+- [ ] Optional: enable MCP tools on the demo site (skipped for now; see the Atlassian issue in KNOWN_LIMITATIONS.md)
 - [x] Demo video, captions and the 11-image gallery are produced (kept in the separate submission media folder, not in this repo). The video is recorded from the app's UI with the demo workspace
 - [ ] After deploying, record short real clips of the Jira sidebar, Rovo Chat and Claude Code (DEMO_SCRIPT.md scenes) and splice them in, so judges see the app running in Jira, Rovo and MCP
 - [ ] Upload the video to YouTube as **Public** with the captions file
