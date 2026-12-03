@@ -21,19 +21,22 @@ modules:
       function: list-releases-fn
       actionVerb: GET
       description: >-
-        List the releases (Jira fix versions) of a project with their latest Shipworthy
-        risk score, verdict and Go/No-Go decision. Use it to find a release id or name.
+        List the releases (Jira fix versions) of a project with their latest
+        Shipworthy risk score, verdict and Go/No-Go decision. Use it to find a
+        release id or name.
       inputs:
         projectKey:
           title: Project key
           type: string
           required: false
-          description: Jira project key, for example PAY. Defaults to the current project. Not needed for the demo workspace.
+          description: Jira project key, for example PAY. Defaults to the current project.
+            Not needed for the demo workspace.
         dataSource:
           title: Data source
           type: string
           required: false
-          description: '"live" (default) for this site, or "demo" for the synthetic Payments Platform demo workspace.'
+          description: '"live" (default) for this site, or "demo" for the synthetic
+            Payments Platform demo workspace.'
         includeReleased:
           title: Include released
           type: boolean
@@ -44,8 +47,9 @@ modules:
       function: analyze-blast-radius-fn
       actionVerb: GET
       description: >-
-        Collect fresh evidence for a release and return its deterministic risk score (0-100), verdict,
-        blockers, impacted components, blocking chains, issues ranked by risk and remediation plan.
+        Collect fresh evidence for a release and return its deterministic risk
+        score (0-100), verdict, blockers, impacted components, blocking chains,
+        issues ranked by risk and remediation plan.
       inputs:
         release:
           title: Release
@@ -56,19 +60,22 @@ modules:
           title: Project key
           type: string
           required: false
-          description: Jira project key. Defaults to the current project. Not needed for the demo workspace.
+          description: Jira project key. Defaults to the current project. Not needed for
+            the demo workspace.
         dataSource:
           title: Data source
           type: string
           required: false
-          description: '"live" (default) for this site, or "demo" for the synthetic Payments Platform demo workspace.'
+          description: '"live" (default) for this site, or "demo" for the synthetic
+            Payments Platform demo workspace.'
     - key: get_release_readiness_report
       name: Get release readiness report
       function: readiness-report-fn
       actionVerb: GET
       description: >-
-        Return the release readiness report: Go/No-Go verdict, risk score, confidence, evidence coverage,
-        findings with explanations, score breakdown, remediation plan, trend and decision history.
+        Return the release readiness report: Go/No-Go verdict, risk score,
+        confidence, evidence coverage, findings with explanations, score
+        breakdown, remediation plan, trend and decision history.
       inputs:
         release:
           title: Release
@@ -79,19 +86,21 @@ modules:
           title: Project key
           type: string
           required: false
-          description: Jira project key. Defaults to the current project. Not needed for the demo workspace.
+          description: Jira project key. Defaults to the current project. Not needed for
+            the demo workspace.
         dataSource:
           title: Data source
           type: string
           required: false
-          description: '"live" (default) for this site, or "demo" for the synthetic Payments Platform demo workspace.'
+          description: '"live" (default) for this site, or "demo" for the synthetic
+            Payments Platform demo workspace.'
     - key: check_runbook_freshness
       name: Check runbook freshness
       function: runbook-freshness-fn
       actionVerb: GET
       description: >-
-        Check whether every component changed by a release has a runbook and whether those runbooks
-        were updated within the freshness policy.
+        Check whether every component changed by a release has a runbook and
+        whether those runbooks were updated within the freshness policy.
       inputs:
         release:
           title: Release
@@ -102,7 +111,8 @@ modules:
           title: Project key
           type: string
           required: false
-          description: Jira project key. Defaults to the current project. Not needed for the demo workspace.
+          description: Jira project key. Defaults to the current project. Not needed for
+            the demo workspace.
         component:
           title: Component
           type: string
@@ -112,14 +122,16 @@ modules:
           title: Data source
           type: string
           required: false
-          description: '"live" (default) for this site, or "demo" for the synthetic Payments Platform demo workspace.'
+          description: '"live" (default) for this site, or "demo" for the synthetic
+            Payments Platform demo workspace.'
     - key: record_release_decision
       name: Record Go/No-Go decision
       function: record-decision-fn
       actionVerb: CREATE
       description: >-
-        Record a Go or No-Go decision for a release in the append-only audit trail, together with a
-        justification and a snapshot of the current assessment. Only call when the user explicitly asks.
+        Record a Go or No-Go decision for a release in the append-only audit
+        trail, together with a justification and a snapshot of the current
+        assessment. Only call when the user explicitly asks.
       inputs:
         release:
           title: Release
@@ -135,47 +147,56 @@ modules:
           title: Justification
           type: string
           required: true
-          description: The user's reason for the decision, at least 10 characters. Never invent one.
+          description: The user's reason for the decision, at least 10 characters. Never
+            invent one.
         expectedAssessmentId:
           title: Expected assessment
           type: string
           required: false
-          description: Assessment id just reviewed by the caller. If the evidence changes, the decision is rejected so the user can review the newer assessment.
+          description: Assessment id just reviewed by the caller. If the evidence changes,
+            the decision is rejected so the user can review the newer
+            assessment.
         projectKey:
           title: Project key
           type: string
           required: false
-          description: Jira project key. Defaults to the current project. Not needed for the demo workspace.
+          description: Jira project key. Defaults to the current project. Not needed for
+            the demo workspace.
         dataSource:
           title: Data source
           type: string
           required: false
-          description: '"live" (default) for this site, or "demo" for the synthetic Payments Platform demo workspace.'
+          description: '"live" (default) for this site, or "demo" for the synthetic
+            Payments Platform demo workspace.'
     - key: get_issue_release_risk
       name: Get work item release risk
       function: issue-risk-fn
       actionVerb: GET
       description: >-
-        Explain how much a single Jira work item contributes to its release's risk: its findings,
-        blockers, impacted components and linked pull requests.
+        Explain how much a single Jira work item contributes to its release's
+        risk: its findings, blockers, impacted components and linked pull
+        requests.
       inputs:
         issueKey:
           title: Work item key
           type: string
           required: false
-          description: Jira work item key, for example PAY-201. Defaults to the current work item.
+          description: Jira work item key, for example PAY-201. Defaults to the current
+            work item.
         dataSource:
           title: Data source
           type: string
           required: false
-          description: '"live" (default) for this site, or "demo" for the synthetic Payments Platform demo workspace.'
+          description: '"live" (default) for this site, or "demo" for the synthetic
+            Payments Platform demo workspace.'
     - key: simulate_release_fixes
       name: Simulate release fixes
       function: simulate-fixes-fn
       actionVerb: GET
       description: >-
-        Deterministic what-if: project a release's risk score and verdict if the listed findings were fixed,
-        using the same scoring engine. Use it for "what if we fix X" questions. Records nothing.
+        Deterministic what-if: project a release's risk score and verdict if the
+        listed findings were fixed, using the same scoring engine. Use it for
+        "what if we fix X" questions. Records nothing.
       inputs:
         release:
           title: Release
@@ -187,25 +208,29 @@ modules:
           type: string
           required: true
           description: >-
-            Comma-separated finding ids from the readiness report, work item keys, CVE ids or component names,
-            for example "PAY-231, CVE-2026-31337".
+            Comma-separated finding ids from the readiness report, work item
+            keys, CVE ids or component names, for example "PAY-231,
+            CVE-2026-31337".
         projectKey:
           title: Project key
           type: string
           required: false
-          description: Jira project key. Defaults to the current project. Not needed for the demo workspace.
+          description: Jira project key. Defaults to the current project. Not needed for
+            the demo workspace.
         dataSource:
           title: Data source
           type: string
           required: false
-          description: '"live" (default) for this site, or "demo" for the synthetic Payments Platform demo workspace.'
+          description: '"live" (default) for this site, or "demo" for the synthetic
+            Payments Platform demo workspace.'
 
   rovo:agent:
     - key: shipworthy-agent
       name: Shipworthy
       description: >-
-        Tells you whether a Jira release is safe to deploy, why it is blocked and what to fix first,
-        using a deterministic, evidence-based risk assessment.
+        Tells you whether a Jira release is safe to deploy, why it is blocked
+        and what to fix first, using a deterministic, evidence-based risk
+        assessment.
       icon: resource:gatekeeper-ui;icon.svg
       prompt: resource:rovo-agent;prompt.md
       conversationStarters:
@@ -215,8 +240,9 @@ modules:
         - What evidence is missing for this release?
         - What if we fix PAY-231 and the CVE in the demo v2.4.0?
       followUpPrompt: >-
-        Suggest up to three short follow-up questions about the same release, such as which components
-        are affected, which work items contribute most risk, or recording a Go/No-Go decision.
+        Suggest up to three short follow-up questions about the same release,
+        such as which components are affected, which work items contribute most
+        risk, or recording a Go/No-Go decision.
       actions:
         - list_releases
         - analyze_release_blast_radius
@@ -298,7 +324,7 @@ permissions:
       - unsafe-inline
 
 app:
-  id: ari:cloud:ecosystem::app/00000000-0000-0000-0000-000000000000
+  id: ari:cloud:ecosystem::app/f53a123a-592d-4df4-8a84-c22536d07abf
   runtime:
     name: nodejs22.x
     architecture: arm64
