@@ -5,9 +5,11 @@ import { toAgentPayload } from '../core/report';
 import { toApiError } from '../security/result';
 import {
   parseBoolean,
+  parseCertificateDigest,
   parseDecision,
   parseIssueKey,
   parseMode,
+  parseAssessmentId,
   parseOptionalText,
   parseProjectKey,
   parseReferenceList,
@@ -74,7 +76,7 @@ export function createActionHandlers(factory: ServiceFactory): Record<string, Ac
     const p: ActionPayload = payload && typeof payload === 'object' ? payload : {};
     const identity: InvocationIdentity = {
       accountId: context?.principal?.accountId ?? context?.accountId,
-      cloudId: p.context?.cloudId ?? context?.cloudId,
+      cloudId: context?.cloudId,
       siteUrl: context?.siteUrl,
     };
     const service = factory(identity);
@@ -198,6 +200,8 @@ export function createActionHandlers(factory: ServiceFactory): Record<string, Ac
         decision: parseDecision(p.decision),
         justification: typeof p.justification === 'string' ? p.justification : '',
         channel: 'agent-action',
+        expectedAssessmentId: parseAssessmentId(p.expectedAssessmentId),
+        expectedCertificateDigest: parseCertificateDigest(p.expectedCertificateDigest),
       });
       return {
         ok: true,
@@ -208,6 +212,9 @@ export function createActionHandlers(factory: ServiceFactory): Record<string, Ac
           by: record.actor.displayName ?? 'Current user',
           justification: record.justification,
           auditSequence: record.sequence,
+          certificateDigest: record.certificateDigest,
+          leafHash: record.leafHash,
+          merkleRoot: record.merkleRoot,
         },
         assessmentAtDecision: {
           riskScore: record.assessment.score,
@@ -260,6 +267,61 @@ export function createActionHandlers(factory: ServiceFactory): Record<string, Ac
         components: v.components.map((c) => ({ name: c.name, health: c.health, owner: c.ownerName })),
         pullRequests: v.pullRequests.map((pr) => ({ title: pr.title, status: pr.status, url: pr.url })),
         otherReleases: result.releases.filter((r) => r.id !== v.release.id).map((r) => r.name),
+      };
+    }),
+
+    'optimize_release_plan': run('optimize_release_plan', async (payload, context) => {
+      const { p, service, mode } = setup(payload, context);
+      const projectKey = projectFrom(p, mode);
+      const release = await service.resolveReleaseRef(mode, projectKey, parseReleaseRef(p.release));
+      const result = await service.optimizePlan(mode, projectKey, release.id, { maxAgeMinutes: REPORT_MAX_AGE_MINUTES });
+      return {
+        ok: true,
+        source: 'Release Gatekeeper deterministic engine',
+        dataSource: mode === 'demo' ? 'DEMO DATA (synthetic)' : 'Live data',
+        release: { id: result.release.id, name: result.release.name },
+        assessmentId: result.assessmentId,
+        assessedAt: result.assessedAt,
+        current: {
+          riskScore: result.current.score,
+          riskLevel: result.current.riskLevel,
+          verdict: STATUS_LABEL[result.current.status],
+          remainingBlockers: result.current.remainingGates,
+          riskInterval: [result.evidential.verifiedFloor, result.evidential.plausibleCeiling],
+        },
+        effortWeights: result.recourse.effortWeights,
+        toGoWithConditions: result.recourse.toGoWithConditions,
+        toGo: result.recourse.toGo,
+        scopeTradeoffs: result.recourse.scopeTradeoffs.map((s) => ({
+          ...s,
+          remainingStatus: STATUS_LABEL[s.remainingStatus],
+        })),
+        guidance:
+          'Present these exact Pareto recourse plans and Picard-closed Fix-vs-Descope trade-offs verbatim. ' +
+          'State that plans are projections under today’s evidence coverage, and highlight preclusionReasons if a target is unreachable.',
+      };
+    }),
+
+    'verify_audit_trail': run('verify_audit_trail', async (payload, context) => {
+      const { p, service, mode } = setup(payload, context);
+      const projectKey = projectFrom(p, mode);
+      const release = await service.resolveReleaseRef(mode, projectKey, parseReleaseRef(p.release));
+      const result = await service.verifyAudit(mode, projectKey, release.id);
+      return {
+        ok: true,
+        source: 'Release Gatekeeper deterministic engine',
+        dataSource: mode === 'demo' ? 'DEMO DATA (synthetic)' : 'Live data',
+        release: { id: result.release.id, name: result.release.name },
+        assessmentId: result.assessmentId,
+        certificateDigest: result.certificateDigest,
+        certificate: result.certificate,
+        verification: result.verification,
+        latestInclusionProof: result.latestInclusionProof,
+        latestConsistencyProof: result.latestConsistencyProof,
+        decisionCount: result.decisions.length,
+        guidance:
+          'Report the verification status, RFC 9162 Merkle root, C2SP checkpoint, and SLSA VSA certificate digest verbatim. ' +
+          'Never hide violations, and include the trustModelNote when explaining audit guarantees.',
       };
     }),
   };

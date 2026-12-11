@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { AssessmentResponse, BootstrapResponse, DataSourceMode, DecisionRecord } from '../types';
 import { api } from '../lib/api';
 import { formatDate, releaseDueText } from '../lib/format';
-import { STATUS_LABEL, toReadinessBrief } from '../lib/shared';
+import { STATUS_LABEL, toReadinessBrief, verifyAuditTrail } from '../lib/shared';
 import { useAsync } from '../hooks/useAsync';
 import { ArrowLeftIcon, CheckCircleIcon, CopyIcon, RefreshIcon } from '../components/Icons';
 import { ErrorState, LoadingBlock, Spinner } from '../components/States';
@@ -43,12 +43,13 @@ export function ReleaseDetail({ boot, mode, releaseId, onBack, onDemoStateChange
   const [manualCopyRequest, setManualCopyRequest] = useState(0);
   const manualBriefRef = useRef<HTMLTextAreaElement>(null);
 
-  const state = useAsync<AssessmentResponse>(async () => {
+  const requestKey = `${mode}:${releaseId}`;
+  const state = useAsync<{ requestKey: string; response: AssessmentResponse }>(async () => {
     const cached = await api.getAssessment(mode, releaseId);
-    return cached ?? api.assessRelease(mode, releaseId, false);
-  }, [mode, releaseId]);
+    return { requestKey, response: cached ?? (await api.assessRelease(mode, releaseId, false)) };
+  }, [requestKey]);
 
-  const data = state.data;
+  const data = state.data?.requestKey === requestKey ? state.data.response : undefined;
   // Built from what is on screen, so it stays current after a decision, a re-assessment or a simulated fix.
   const brief = useMemo(() => (data ? toReadinessBrief(data.assessment, data.policy, { decision: data.decisions[0] }) : undefined), [data]);
 
@@ -88,7 +89,7 @@ export function ReleaseDetail({ boot, mode, releaseId, onBack, onDemoStateChange
     setActionError(undefined);
     try {
       const next = await api.assessRelease(mode, releaseId, true);
-      state.setData(next);
+      state.setData({ requestKey, response: next });
       const d = next.assessment.delta;
       notify(
         'Re-assessed with fresh evidence',
@@ -107,7 +108,7 @@ export function ReleaseDetail({ boot, mode, releaseId, onBack, onDemoStateChange
     setActionError(undefined);
     try {
       const next = await api.applyDemoPatch(patchId);
-      state.setData(next);
+      state.setData({ requestKey, response: next });
       onDemoStateChanged?.();
       const d = next.assessment.delta;
       notify('Simulated fix applied', d ? `Risk ${d.previousScore} → ${next.assessment.score} · ${STATUS_LABEL[next.assessment.readiness.status]}` : undefined);
@@ -121,7 +122,15 @@ export function ReleaseDetail({ boot, mode, releaseId, onBack, onDemoStateChange
   const onRecorded = (record: DecisionRecord) => {
     if (!data) return;
     if (record.assessment.assessmentId === data.assessment.assessmentId) {
-      state.setData({ ...data, decisions: [record, ...data.decisions] });
+      const nextDecisions = [record, ...data.decisions];
+      state.setData({
+        requestKey,
+        response: {
+          ...data,
+          decisions: nextDecisions,
+          auditVerification: verifyAuditTrail(nextDecisions),
+        },
+      });
     } else {
       // The server collected fresh evidence before recording, so show the assessment the decision was based on.
       void state.reload();
@@ -232,7 +241,15 @@ export function ReleaseDetail({ boot, mode, releaseId, onBack, onDemoStateChange
               {tab === 'evidence' ? <EvidenceTab assessment={data.assessment} /> : null}
               {tab === 'breakdown' ? <BreakdownTab assessment={data.assessment} policy={data.policy} /> : null}
               {tab === 'decisions' ? (
-                <DecisionsTab mode={mode} assessment={data.assessment} decisions={data.decisions} capabilities={boot.capabilities} onRecorded={onRecorded} />
+                <DecisionsTab
+                  mode={mode}
+                  assessment={data.assessment}
+                  decisions={data.decisions}
+                  auditVerification={data.auditVerification}
+                  capabilities={boot.capabilities}
+                  onRecorded={onRecorded}
+                  onAssessmentChanged={(next) => state.setData({ requestKey, response: next })}
+                />
               ) : null}
             </div>
           </div>

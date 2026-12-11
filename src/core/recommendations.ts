@@ -8,6 +8,7 @@ import { rawScore } from './scoring';
 const EFFORT: Record<FindingKind, Effort> = {
   open_blocker: 'high',
   open_dependency: 'medium',
+  circular_dependency: 'high',
   blocker_priority_issue: 'medium',
   open_vulnerability: 'medium',
   failed_deployment: 'medium',
@@ -47,6 +48,8 @@ export function recommendationTitle(f: Finding): string {
     case 'open_dependency':
     case 'blocker_priority_issue':
       return `Resolve ${key}`;
+    case 'circular_dependency':
+      return `Break circular dependency involving ${key}`;
     case 'open_vulnerability':
       return `Patch ${key}`;
     case 'failed_deployment':

@@ -3,7 +3,7 @@ import type { Provenance } from '../../models/common';
 import type { DocumentEvidence } from '../../models/evidence';
 import { safeHttpUrl } from '../../utils/safety';
 import type { ProductFetcher } from '../fetcher';
-import { DEFAULT_RETRY, ensureOk, readJson, requestWithRetry, type RetryOptions } from '../http';
+import { DEFAULT_RETRY, ensureOk, hasRequestBudget, readJson, requestWithRetry, type RetryOptions } from '../http';
 import { RUNBOOK_LABEL_PATTERN } from './runbook-label';
 
 export interface RunbookPage {
@@ -46,6 +46,7 @@ export class ConfluenceClient {
 
   async searchRunbooks(label: string, limit = 100): Promise<{ pages: RunbookPage[]; truncated: boolean }> {
     if (!RUNBOOK_LABEL_PATTERN.test(label)) throw new Error('Invalid runbook label');
+    if (!hasRequestBudget(this.retry)) return { pages: [], truncated: true };
     const cql = `type = page AND label = "${label}" ORDER BY lastmodified DESC`;
     const res = await requestWithRetry(
       () => this.fetcher.requestConfluence(route`/wiki/rest/api/search?cql=${cql}&limit=${limit}`, { headers: { Accept: 'application/json' } }),

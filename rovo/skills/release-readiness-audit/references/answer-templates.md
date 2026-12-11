@@ -60,4 +60,6 @@ Before calling `record_release_decision`, confirm:
 
 > I'll record **{GO|NO_GO}** for **{release}** with the justification: "{justification}". Shall I go ahead?
 
+After confirmation, use the reviewed report's `assessmentId` as `expectedAssessmentId`. If that assessment has changed, stop and ask the user to review the fresh report before recording.
+
 After recording, report the audit sequence, timestamp and whether it overrides the recommendation.

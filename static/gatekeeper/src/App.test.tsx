@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -6,6 +6,9 @@ import { invoke, resetPreviewState } from './preview/bridge-mock';
 import { App } from './App';
 import { IssueRisk } from './views/IssueRisk';
 import { RemediationTab } from './views/release/RemediationTab';
+import { api } from './lib/api';
+import { parsePath } from './hooks/useNavigation';
+import { useAsync } from './hooks/useAsync';
 import { assessRelease } from '../../../src/core/assessment';
 import { DEFAULT_POLICY } from '../../../src/core/policy';
 import { coverageAll, healthyContext, NOW, pullRequest, vulnerability } from '../../../test/fixtures/context';
@@ -44,6 +47,14 @@ describe('Release Gatekeeper UI', () => {
     expect(screen.getByText('Not available here')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Demo workspace' })).toBeInTheDocument();
+  });
+
+  it('does not retain demo bootstrap data after switching to unavailable live data', async () => {
+    const user = await openDemoDashboard();
+    expect(screen.getByText('Payments Platform (demo) · Evidence-based Go/No-Go for every release')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Live data' }));
+    expect(await screen.findByText('Live data is not available in this environment.')).toBeInTheDocument();
+    expect(screen.queryByText('Payments Platform (demo) · Evidence-based Go/No-Go for every release')).not.toBeInTheDocument();
   });
 
   it('shows a loading state before data arrives', () => {
@@ -118,6 +129,55 @@ describe('Release Gatekeeper UI', () => {
     expect(within(trail).getByText('Emergency hotfix approved by the CTO.')).toBeInTheDocument();
     expect(within(trail).getByText(/Alex Release-Manager/)).toBeInTheDocument();
     expect(screen.getByText(/Recorded/)).toBeInTheDocument();
+    expect(within(trail).getByText(/RFC 9162 Merkle transparency log verified/)).toBeInTheDocument();
+    expect(within(trail).getByText('Merkle chained')).toBeInTheDocument();
+  });
+
+  it('shows graph intelligence, Pareto Fix-vs-Descope trade-offs, Owen-Shapley attribution and Subjective Logic bounds', async () => {
+    const user = await openDemoDashboard();
+    await user.click(screen.getByRole('button', { name: 'Investigate v2.4.0' }));
+    await screen.findByRole('heading', { name: /No-Go:/ });
+    expect(screen.getByText('[91–91]')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('tab', { name: 'Blast radius' }));
+    const graphCard = screen.getByRole('region', { name: 'Graph intelligence' });
+    expect(graphCard).toHaveTextContent(/Graph intelligence & socio-technical signals/);
+    expect(graphCard).toHaveTextContent(/DAG verified \(0 cycles\)/);
+    expect(graphCard).toHaveTextContent(/PLAT-88 → PAY-202/);
+
+    await user.click(screen.getByRole('tab', { name: /Remediation plan/ }));
+    const optimizer = screen.getByRole('region', { name: 'Optimal recourse and scope trade-offs' });
+    expect(optimizer).toHaveTextContent(/CXp minimal/);
+    expect(optimizer).toHaveTextContent(/Fix vs Descope Pareto frontier/);
+    expect(optimizer).toHaveTextContent('10/12');
+    await user.click(within(optimizer).getAllByRole('button', { name: 'Load into what-if' })[0]!);
+    expect(await screen.findByRole('region', { name: 'What-if result' })).toHaveTextContent(/Risk 91 → 23/);
+
+    await user.click(screen.getByRole('tab', { name: 'Score breakdown' }));
+    expect(screen.getByRole('region', { name: 'Sound evidential risk interval' })).toHaveTextContent(/CERTAIN BLOCK/);
+    const shapley = screen.getByRole('region', { name: 'Cooperative game-theoretic attribution' });
+    expect(shapley).toHaveTextContent(/Exact BigInt DP/);
+    expect(within(shapley).getByText('PAY-201')).toBeInTheDocument();
+  });
+
+  it('does not record a decision against evidence that changed while the form was open', async () => {
+    const user = await openDemoDashboard();
+    await user.click(screen.getByRole('button', { name: 'Investigate v2.4.0' }));
+    await screen.findByRole('heading', { name: /No-Go:/ });
+    await user.click(screen.getByRole('tab', { name: /Decisions/ }));
+    await user.click(screen.getByRole('radio', { name: /No-Go Hold the release/ }));
+    await user.type(screen.getByRole('textbox', { name: /Justification/ }), 'Hold until every release blocker is cleared.');
+
+    await invoke('applyDemoPatch', { patchId: 'v240-patch-cve' });
+    await user.click(screen.getByRole('button', { name: 'Record No-Go' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/evidence changed before this decision was saved/i);
+    expect(await screen.findByRole('img', { name: 'Risk score 63 out of 100, High' })).toBeInTheDocument();
+    const trail = screen.getByRole('region', { name: 'Decision history' });
+    expect(within(trail).getByText('No decisions have been recorded for this release yet.')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Record No-Go' }));
+    await waitFor(() => expect(within(trail).getByText('Hold until every release blocker is cleared.')).toBeInTheDocument());
   });
 
   it('shows the score breakdown with weights, caps and reproducibility details', async () => {
@@ -138,6 +198,7 @@ describe('Release Gatekeeper UI', () => {
 
     const path = screen.getByRole('region', { name: 'Path to Go' });
     expect(path).toHaveTextContent(/Complete steps 1–3 to reach Go with conditions \(projected risk 23\), and steps 1–5 to reach Go/);
+    expect(path).toHaveTextContent(/Projection only — not a new release assessment/);
     expect(screen.getByText(/After step 3, the release is projected to be/)).toBeInTheDocument();
 
     await user.click(within(path).getByRole('button', { name: 'Select steps 1–3' }));
@@ -145,6 +206,7 @@ describe('Release Gatekeeper UI', () => {
     await waitFor(() => expect(whatIf).toHaveTextContent(/Risk 91 → 23/));
     expect(within(whatIf).getByText('Go with conditions')).toBeInTheDocument();
     expect(whatIf).toHaveTextContent('No release blockers left');
+    expect(whatIf).toHaveTextContent(/Projection only, using today's evidence coverage and confidence/);
 
     await user.click(within(whatIf).getByRole('button', { name: 'Clear' }));
     expect(screen.queryByRole('region', { name: 'What-if result' })).not.toBeInTheDocument();
@@ -230,6 +292,20 @@ describe('Release Gatekeeper UI', () => {
     expect(await screen.findByRole('heading', { name: 'Release risk · PAY-201' })).toBeInTheDocument();
   });
 
+  it('provides the blast radius relationships as an accessible text view', async () => {
+    const user = await openDemoDashboard();
+    await user.click(screen.getByRole('button', { name: 'Investigate v2.4.0' }));
+    await screen.findByRole('heading', { name: /No-Go:/ });
+    await user.click(screen.getByRole('tab', { name: 'Blast radius' }));
+    await user.click(screen.getByText('Explore this blast radius as a text list'));
+
+    const details = screen.getByRole('region', { name: 'Blast radius text details' });
+    expect(within(details).getByText(/health unhealthy/)).toBeInTheDocument();
+    expect(within(details).getByText('PAY-231 blocks PAY-201.')).toBeInTheDocument();
+    expect(within(details).getByRole('button', { name: /^Open PAY-201:/ })).toBeInTheDocument();
+    expect(await accessibilityViolations()).toEqual([]);
+  });
+
   it('has no automatically detectable accessibility violations on the main views', async () => {
     const user = await openDemoDashboard();
     expect(await accessibilityViolations()).toEqual([]);
@@ -285,6 +361,85 @@ describe('Release Gatekeeper UI', () => {
     expect(screen.getAllByText('Blocked by').length).toBeGreaterThan(0);
     expect(screen.getByText('refunds-api')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Engineering context' })).toBeInTheDocument();
+  });
+
+  it('does not show the previous work item while a new issue risk is loading', async () => {
+    const first = await api.getIssueRisk('demo', { issueKey: 'PAY-201' });
+    const second = await api.getIssueRisk('demo', { issueKey: 'PAY-202' });
+    let resolveSecond: ((value: typeof second) => void) | undefined;
+    const pending = new Promise<typeof second>((resolve) => {
+      resolveSecond = resolve;
+    });
+    const request = vi.spyOn(api, 'getIssueRisk').mockResolvedValueOnce(first).mockImplementationOnce(() => pending);
+    const view = render(<IssueRisk mode="demo" issueKey="PAY-201" embedded />);
+    expect(await screen.findByText('+33.1 pts')).toBeInTheDocument();
+
+    view.rerender(<IssueRisk mode="demo" issueKey="PAY-202" embedded />);
+    expect(screen.queryByText('+33.1 pts')).not.toBeInTheDocument();
+    expect(screen.getByText("Assessing this work item's release…")).toBeInTheDocument();
+
+    resolveSecond?.(second);
+    expect(await screen.findByText(/PAY-202: Refund ledger reconciliation job/)).toBeInTheDocument();
+    request.mockRestore();
+  });
+
+  it('ignores a completed refresh from the previous work item', async () => {
+    const first = await api.getIssueRisk('demo', { issueKey: 'PAY-201' });
+    const second = await api.getIssueRisk('demo', { issueKey: 'PAY-202' });
+    let resolveRefresh: ((value: typeof first) => void) | undefined;
+    const refresh = new Promise<typeof first>((resolve) => {
+      resolveRefresh = resolve;
+    });
+    const request = vi
+      .spyOn(api, 'getIssueRisk')
+      .mockResolvedValueOnce(first)
+      .mockImplementationOnce(() => refresh)
+      .mockResolvedValueOnce(second);
+    const view = render(<IssueRisk mode="demo" issueKey="PAY-201" embedded />);
+    expect(await screen.findByText('+33.1 pts')).toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Re-assess' }));
+
+    view.rerender(<IssueRisk mode="demo" issueKey="PAY-202" embedded />);
+    expect(await screen.findByText(/PAY-202: Refund ledger reconciliation job/)).toBeInTheDocument();
+    resolveRefresh?.(first);
+    await waitFor(() => expect(screen.getByText(/PAY-202: Refund ledger reconciliation job/)).toBeInTheDocument());
+    expect(screen.queryByText(/PAY-201: Instant refunds API endpoint/)).not.toBeInTheDocument();
+    request.mockRestore();
+  });
+
+  it('rejects malformed deep links without throwing', () => {
+    expect(() => parsePath('/demo/release/%E0%A4%A')).not.toThrow();
+    expect(parsePath('/demo/release/%E0%A4%A')).toBeUndefined();
+    expect(parsePath('/demo/release/demo-2.4.0')).toEqual({
+      mode: 'demo',
+      route: { name: 'release', releaseId: 'demo-2.4.0' },
+    });
+  });
+
+  it('does not re-expose data from an earlier async dependency set', async () => {
+    const resolvers = new Map<string, (value: string) => void>();
+    function Probe({ token }: { token: string }) {
+      const state = useAsync(
+        () =>
+          new Promise<string>((resolve) => {
+            resolvers.set(token, resolve);
+          }),
+        [token],
+      );
+      return <div>{state.loading ? 'loading' : state.data}</div>;
+    }
+
+    const view = render(<Probe token="first" />);
+    await act(async () => resolvers.get('first')?.('first result'));
+    expect(screen.getByText('first result')).toBeInTheDocument();
+
+    view.rerender(<Probe token="second" />);
+    expect(screen.getByText('loading')).toBeInTheDocument();
+    expect(screen.queryByText('first result')).not.toBeInTheDocument();
+    await waitFor(() => expect(resolvers.has('second')).toBe(true));
+    await act(async () => resolvers.get('second')?.('second result'));
+    expect(screen.getByText('second result')).toBeInTheDocument();
   });
 });
 

@@ -65,7 +65,12 @@ export function ProjectPageApp() {
   const initialMode = useMemo(rememberedMode, []);
   const { location, navigate } = useNavigation({ route: { name: 'dashboard' }, mode: initialMode });
   const [settingsOverride, setSettingsOverride] = useState<PublicSettings | undefined>();
-  const boot = useAsync(() => api.bootstrap(location.mode), [location.mode]);
+  const bootKey = location.mode;
+  const boot = useAsync<{ requestKey: string; response: Awaited<ReturnType<typeof api.bootstrap>> }>(
+    async () => ({ requestKey: bootKey, response: await api.bootstrap(bootKey) }),
+    [bootKey],
+  );
+  const bootData = boot.data?.requestKey === bootKey ? boot.data.response : undefined;
   const mode = location.mode;
 
   const previous = useRef<Location | undefined>(undefined);
@@ -103,21 +108,21 @@ export function ProjectPageApp() {
     go({ mode: 'demo', route: { name: 'dashboard' } });
   };
 
-  if (boot.error && !boot.data) {
+  if (boot.error && !bootData) {
     return (
       <div className="rg-app">
         <ErrorState error={boot.error} onRetry={() => void boot.reload()} />
       </div>
     );
   }
-  if (!boot.data) {
+  if (!bootData) {
     return (
       <div className="rg-app">
         <LoadingBlock label="Loading Release Gatekeeper…" rows={3} />
       </div>
     );
   }
-  const data = settingsOverride ? { ...boot.data, settings: settingsOverride } : boot.data;
+  const data = settingsOverride ? { ...bootData, settings: settingsOverride } : bootData;
   const route = location.route;
 
   return (

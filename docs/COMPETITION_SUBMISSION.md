@@ -14,10 +14,26 @@
 - [ ] Add the app ID UUID to the testing instructions for MCP
 - [ ] Add `app.rovo` metadata as soon as the Forge CLI accepts it (required for deployments after 5 Jan 2027)
 
+## Competitive thesis
+
+**Release Gatekeeper is not an AI score pasted on a dashboard. It is an evidence contract for release decisions.**
+
+It can say “No-Go,” “projected Go with conditions,” and “needs investigation” without blurring the three into one green answer. The score is deterministic, the policy and collection configuration are versioned, missing evidence cannot pass, what-if is an explicitly conditional projection, and a human decision is rejected if the evidence changed after review.
+
+| Judging criterion | What judges can verify in the demo |
+|---|---|
+| Technological implementation | One pure engine across Jira, Rovo and MCP; Forge-only architecture; Teamwork Graph and Confluence adapters; immutable, concurrent-safe cache; exact `BigInt`-DP Owen-Shapley, Tarjan SCC, leaky Noisy-OR `[L, U]` bounds, monotone Pareto recourse, RFC 9162 Merkle log + SLSA VSA certificates; 260 automated tests |
+| Design | Evidence-first dashboard, sound `[R_min, R_max]` interval & Subjective Logic bar, explainable findings, interactive blast-radius map + semantic text view + graph intelligence, Fix-vs-Descope Pareto frontier, accessible states |
+| Potential impact | Replaces stale meeting checklists with connected engineering evidence, quantifies exact minimum-effort Fix-vs-Descope paths to ship safely, and produces offline-verifiable audit proofs |
+| Innovation | Exact Owen-Shapley attribution under caps/clamping, one-sided Subjective Logic epistemic bounds, Picard-closed release descoping, and RFC 9162 Merkle-verified decisions bound to SLSA VSA digests |
+| Presentation | One reproducible synthetic workspace, 5-minute engineer → release-manager narrative, identical Rovo/MCP answers, and B-roll-friendly local preview |
+
 ## Devpost description (draft)
 
 ### Inspiration
-Every release meeting asks the same question: *is this safe to ship?* The answer is scattered across Jira tickets, blocking links, pull requests, deployment pipelines, security scanners, service ownership and runbooks. Teams maintain release checklists by hand, and those checklists go stale. Meanwhile Atlassian already connects most of this context to Jira. We wanted a gatekeeper that reads that **connected context** and gives a decision you can trust, explain and audit.
+Every release meeting asks the same question: *is this safe to ship?* The answer is scattered across Jira tickets, blocking links, pull requests, deployment pipelines, security scanners, service ownership and runbooks. Teams answer with meetings, spreadsheets and memory, while disconnected AI tools are confident in all the wrong ways: they invent arithmetic, hide missing integrations and let a projected fix look like verified readiness.
+
+Atlassian already connects the evidence. We built the missing **release-decision contract**: deterministic scoring, explicit uncertainty, counterfactual planning and an audit entry bound to exactly what the human reviewed.
 
 ### What it does
 **Blast-Radius Release Gatekeeper** assesses each Jira release (fix version) and returns:
@@ -31,6 +47,7 @@ Every release meeting asks the same question: *is this safe to ship?* The answer
 - A one-click **readiness brief**: a Markdown summary of the verdict, blockers, path to Go and next steps with owners, ready to paste into a Confluence page, a Jira comment or a pull request. The engine builds it from the assessment on screen, so it states exactly what the page states.
 - An **issue-level view** showing how much each work item contributes to its release's risk, in a Jira issue panel.
 - An **append-only Go/No-Go audit trail** with justification and an assessment snapshot.
+- **Evidence-bound decisions:** if the score, verdict or evidence changes while a decision form is open, the server rejects the stale decision and the reviewer must confirm against the refreshed assessment.
 
 It evaluates open blocking dependencies, unmerged pull requests, failed deployments and builds, vulnerabilities, component ownership and health, missing and stale runbooks, unfinished scope, and missing evidence.
 
@@ -47,9 +64,9 @@ The scores in all three are identical because they all call the same determinist
 - **Teamwork Graph API**: curated queries (`jiraWorkItemLinkedExternalPullRequests`, `jiraWorkItemLinkedExternalDeployments`) and persisted Cypher queries for vulnerabilities and builds, called as the user with granular `read:graph:*` scopes. It handles errors returned inside HTTP 200 responses, Relay pagination, partial results and 429 back-off.
 - **Jira REST** for versions, enhanced JQL search, blocking links, components and permission checks. **Confluence CQL** for runbooks.
 - A **pure scoring engine** with weights, severity multipliers, per-category caps, gates, de-duplication across sources, confidence and evidence coverage, counterfactual remediation impact, cumulative path-to-Go projections, what-if scenarios and finding-level deltas.
-- **Production hardening**: a per-request time budget keeps every request inside Forge's 25 s (UI) and 55 s (agent) limits by degrading to partial evidence. Versioned storage splits very large assessments across KVS values. Issue views rebuild open risks from findings when stored evidence lists are trimmed.
-- **React 19 Custom UI** with Atlassian design tokens (light and dark), accessible tabs, a hand-built SVG blast-radius map (no chart libraries), loading/empty/error states, and a browser preview harness that runs the real engine. Automated axe-core checks cover WCAG 2.1 AA.
-- **209 automated tests** cover the scoring scenarios, projections, adapters, time budget, storage, resolvers, actions, security, UI and accessibility, and run in CI. Manifest validation and bundling run offline with Atlassian's own tooling.
+- **Production hardening**: policy- and collection-versioned caches cannot combine old scores and new verdicts; one invocation budget governs Jira pagination, Teamwork Graph lookups, Confluence searches and retries, degrading to partial evidence rather than a failed request. Immutable assessment candidates and a recency cursor prevent slower collections from overwriting fresher evidence, while unique part namespaces make retries safe.
+- **React 19 Custom UI** with Atlassian design tokens (light and dark), accessible tabs, a hand-built SVG blast-radius map plus a complete semantic text view (no chart libraries), loading/empty/error states, stale-result protection, and a browser preview harness that runs the real engine. Automated axe-core checks cover WCAG 2.1 AA.
+- **260 automated tests** cover scoring scenarios, brute-force Owen-Shapley proofs, one-sided evidential intervals, Tarjan SCC cycles & leaky Noisy-OR bounds, Pareto recourse & Picard descoping, RFC 8785/9162 Merkle & offline `node:crypto` verification, adapters, exhausted budgets, immutable-cache concurrency, storage failure modes, stale UI races, policy transitions, decision races, resolvers, 9 actions, security and accessibility, and run in CI. Manifest validation and bundling run offline with Atlassian's own tooling.
 
 ### Challenges
 - **Missing data must never look safe.** Release tools usually pass a release when an integration is disconnected. We separated "nothing linked" from "couldn't check". Both lower confidence, and too little evidence forces *Needs investigation* even when the score is low.
@@ -60,7 +77,11 @@ The scores in all three are identical because they all call the same determinist
 
 ### Accomplishments
 - Identical, reproducible risk scores across Jira, Rovo and MCP. A test proves it.
+- A live policy or evidence-source change cannot silently reuse an incompatible cached score.
+- A slow, older collection cannot overwrite fresher release evidence; retrying split storage cannot damage an already committed assessment.
+- Decisions cannot silently be bound to a different assessment from the one a release manager reviewed.
 - Every finding answers what, why, where and what next.
+- The blast-radius story is available as both an SVG map and an equivalent keyboard-readable entity/relationship view.
 - A reproducible demo workspace that never mixes with live data, with one-click simulated remediation that shows the score falling for explainable reasons.
 - What-if answers an LLM cannot fake: "fixing PAY-231 and the CVE takes v2.4.0 from 91 to 45, still No-Go because PLAT-88 blocks PAY-202".
 
@@ -71,8 +92,8 @@ The scores in all three are identical because they all call the same determinist
 
 ## Bonus write-ups
 
-**Best Agents (Rovo):** `rovo:agent` *Release Gatekeeper*, with seven deterministic actions and the reusable `rovo:skill` `release-readiness-audit` (SKILL.md and reference files: scoring model, answer templates, tools). The agent is instructed never to compute scores, to treat missing evidence as unverified, to label demo data, and to confirm before recording decisions. It answers "what if" and "how do we get to Go" questions with engine projections (`simulate_release_fixes`, `pathToGo`) instead of LLM guesses.
+**Best Agents (Rovo):** `rovo:agent` *Release Gatekeeper*, with nine deterministic actions and the reusable `rovo:skill` `release-readiness-audit` (SKILL.md and reference files: scoring model, answer templates, tools). The agent never computes scores or plans by hand: it calls `simulate_release_fixes` for what-if arithmetic, `optimize_release_plan` for exact Pareto recourse and Picard-closed Fix-vs-Descope trade-offs, `verify_audit_trail` for RFC 9162 Merkle proofs and SLSA VSA certificates, and binds `record_release_decision` to the reviewed `expectedCertificateDigest`.
 
-**Best app with Atlassian MCP:** The `rovo:mcp` module exposes `analyze_release_blast_radius`, `get_release_readiness_report`, `simulate_release_fixes`, `check_runbook_freshness`, `record_release_decision`, `list_releases` and `get_issue_release_risk`. These are the same handlers as Rovo and run with the caller's permissions (`asUser`, no `asApp` fallback). Setup for Claude Code and Cursor is in JUDGE_SETUP.md.
+**Best app with Atlassian MCP:** The `rovo:mcp` module exposes all nine tools (`analyze_release_blast_radius`, `get_release_readiness_report`, `simulate_release_fixes`, `optimize_release_plan`, `verify_audit_trail`, `check_runbook_freshness`, `record_release_decision`, `list_releases`, `get_issue_release_risk`), including pull-based cryptographic audit witnessing (`verify_audit_trail`) without violating Forge's zero-egress requirement. These are the same handlers as Rovo and run with the caller's permissions (`asUser`, no `asApp` fallback). Setup for Claude Code and Cursor is in JUDGE_SETUP.md.
 
 **Best Teamwork Graph integration:** The app consumes the Teamwork Graph API to discover pull requests, deployments, vulnerabilities and builds linked to every work item in a release. It uses curated queries plus persisted Cypher, granular scopes, error-in-200 handling, pagination, partial-result reporting, provenance on every evidence item, and an evidence-coverage model so graph gaps lower confidence instead of hiding risk.

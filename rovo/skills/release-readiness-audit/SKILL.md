@@ -1,7 +1,7 @@
 ---
 name: release-readiness-audit
 description: Audit whether a Jira release (fix version) is ready to deploy using Release Gatekeeper's deterministic risk engine. Use when asked if a release is safe, why it is blocked, which work items or components carry the most risk, what to fix first, what would change if something were fixed, what evidence is missing, whether runbooks are fresh, or to record a Go/No-Go decision.
-allowed-tools: list_releases analyze_release_blast_radius get_release_readiness_report check_runbook_freshness record_release_decision get_issue_release_risk simulate_release_fixes
+allowed-tools: list_releases analyze_release_blast_radius get_release_readiness_report check_runbook_freshness record_release_decision get_issue_release_risk simulate_release_fixes optimize_release_plan verify_audit_trail
 compatibility: Requires the Release Gatekeeper Forge app installed in Jira. Runbook checks need the app connected to Confluence.
 metadata:
   author: release-gatekeeper
@@ -27,8 +27,10 @@ Use this skill to run a structured, evidence-based release readiness audit. All 
    - One work item: `get_issue_release_risk`.
    - What to fix to reach Go: use `pathToGo` and `remediationPlan[].projectedAfter` from the report. They give the projected score and verdict after each step.
    - "What if we fix X and Y?": call `simulate_release_fixes` with `fixes` set to finding ids (`blockers[].id`, `topRisks[].id`, `remediationPlan[].fixes`), work item keys, CVE ids or component names. Report `current` → `projected` exactly. Say that it is a projection with today's evidence, and mention any `unmatched` references.
+   - Optimal effort vs steps, or "what can we descope to ship today?": call `optimize_release_plan` for exact Pareto-optimal recourse plans (CXp minimal) and Picard-closed Fix-vs-Descope trade-offs. Relay `preclusionReasons` if a target is unreachable due to missing evidence.
+   - Audit verification, Merkle proofs or SLSA VSA compliance certificates: call `verify_audit_trail` and report the RFC 9162 Merkle root, C2SP checkpoint, certificate digest and verification status verbatim.
    - A summary to share in a Confluence page, a Jira comment or a pull request: return `shareableBrief` from `get_release_readiness_report` verbatim.
-5. **Record a decision only when explicitly asked.** Confirm the exact decision (`GO` or `NO_GO`) and the user's justification, then call `record_release_decision`. If the result has `overridesRecommendation: true`, tell the user the override is flagged in the audit trail.
+5. **Record a decision only when explicitly asked.** Confirm the exact decision (`GO` or `NO_GO`) and the user's justification, then call `record_release_decision`. Pass the reviewed report's `assessmentId` as `expectedAssessmentId` and `certificateDigest` as `expectedCertificateDigest` when available. A `CONFLICT` means the evidence changed; do not retry without a fresh report and another user review. If the result has `overridesRecommendation: true`, tell the user the override is flagged in the audit trail.
 
 ## Interpretation rules
 

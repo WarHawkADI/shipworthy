@@ -184,6 +184,61 @@ describe('live context provider (Jira + Teamwork Graph + Confluence)', () => {
     expect(lookup?.releases.map((r) => r.id)).toEqual(['10001', '9']);
     expect(await provider(fetcher).findIssueReleases('REL-404')).toBeUndefined();
   });
+
+  it('follows multi-hop transitive blocking dependencies up to depth 3 in live Jira', async () => {
+    const fetcher = new FakeFetcher({
+      jira: (path, method, body) => {
+        if (path === '/rest/api/3/project/REL') return jsonResponse(200, { id: '100', key: 'REL', name: 'Release project' });
+        if (path === '/rest/api/3/version/10001') return jsonResponse(200, { id: '10001', name: 'v3.0.0', projectId: 100, released: false });
+        if (path.startsWith('/rest/api/3/project/REL/components')) return jsonResponse(200, []);
+        if (path === '/rest/api/3/search/jql' && method === 'POST') {
+          const jql = (body as { jql: string }).jql;
+          if (jql.includes('OPS-9')) {
+            return jsonResponse(200, {
+              isLast: true,
+              issues: [
+                jiraIssue(
+                  '900',
+                  'OPS-9',
+                  ['In Progress', 'indeterminate'],
+                  [],
+                  [{ type: blocks, inwardIssue: { key: 'INFRA-42', fields: { summary: 'Provision cluster', status: { name: 'To Do', statusCategory: { key: 'new' } } } } }],
+                  'Priya',
+                ),
+              ],
+            });
+          }
+          if (jql.includes('INFRA-42')) {
+            return jsonResponse(200, {
+              isLast: true,
+              issues: [jiraIssue('901', 'INFRA-42', ['To Do', 'new'], [], [], 'Marco')],
+            });
+          }
+          return jsonResponse(200, {
+            isLast: true,
+            issues: [
+              jiraIssue(
+                '101',
+                'REL-1',
+                ['In Progress', 'indeterminate'],
+                [],
+                [{ type: blocks, inwardIssue: { key: 'OPS-9', fields: { summary: 'Upgrade DB', status: { name: 'In Progress', statusCategory: { key: 'indeterminate' } } } } }],
+              ),
+            ],
+          });
+        }
+        return jsonResponse(404, {});
+      },
+      twg: twgHandler,
+      confluence: confluenceHandler,
+    });
+    const p = provider(fetcher);
+    const ctx = await p.collect((await p.getRelease('REL', '10001'))!);
+    expect(ctx.dependencies.map((d) => `${d.blockerKey}->${d.blockedKey}`).sort()).toEqual(['INFRA-42->OPS-9', 'OPS-9->REL-1']);
+    const assessed = assessRelease(ctx, { now: NOW });
+    expect(assessed.graph.maxDependencyDepth).toBe(2);
+    expect(assessed.findings.some((f) => f.fingerprint === 'open_blocker:INFRA-42' && f.relatedIssueKeys.includes('REL-1'))).toBe(true);
+  });
 });
 
 describe('Confluence runbook matching', () => {
@@ -202,5 +257,44 @@ describe('Confluence runbook matching', () => {
   it('rejects labels that could inject CQL', async () => {
     const client = new ConfluenceClient(new FakeFetcher({ confluence: confluenceHandler }), noWaitRetry());
     await expect(client.searchRunbooks('runbook" OR space = "SECRET')).rejects.toThrow('Invalid runbook label');
+  });
+
+  it('does not start requests when the invocation time budget is exhausted', async () => {
+    const jiraCalls: string[] = [];
+    const jira = new JiraClient(new FakeFetcher({
+      jira: (path) => {
+        jiraCalls.push(path);
+        return jsonResponse(200, { isLast: true, issues: [] });
+      },
+    }), { ...noWaitRetry(), remainingMs: () => 0 });
+    expect(await jira.searchIssues('project = REL', 300)).toEqual({ issues: [], truncated: true });
+    expect(jiraCalls).toEqual([]);
+
+    const confluenceFetcher = new FakeFetcher({ confluence: confluenceHandler });
+    const confluence = new ConfluenceClient(confluenceFetcher, { ...noWaitRetry(), remainingMs: () => 0 });
+    expect(await confluence.searchRunbooks('runbook')).toEqual({ pages: [], truncated: true });
+    expect(confluenceFetcher.calls).toEqual([]);
+  });
+
+  it('stops Jira pagination if a previous page consumes the remaining budget', async () => {
+    let remaining = 10_000;
+    const fetcher = new FakeFetcher({
+      jira: (_path, _method, body) => {
+        if ((body as { nextPageToken?: string })?.nextPageToken) {
+          return jsonResponse(200, { isLast: true, issues: [] });
+        }
+        remaining = 0;
+        return jsonResponse(200, {
+          isLast: false,
+          nextPageToken: 'page-2',
+          issues: [jiraIssue('101', 'REL-1', ['In Progress', 'indeterminate'], [])],
+        });
+      },
+    });
+    const jira = new JiraClient(fetcher, { ...noWaitRetry(), remainingMs: () => remaining });
+    const result = await jira.searchIssues('project = REL', 300);
+    expect(result.issues.map((issue) => issue.key)).toEqual(['REL-1']);
+    expect(result.truncated).toBe(true);
+    expect(fetcher.calls.filter((call) => call.product === 'jira')).toHaveLength(1);
   });
 });

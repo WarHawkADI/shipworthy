@@ -2,6 +2,16 @@ import { assessRelease, refreshAssessment, summarizeAssessment } from '../core/a
 import { computeDelta } from '../core/delta';
 import { buildIssueRiskView, isIssueScopeCapped, wasIssueAssessed } from '../core/issue-risk';
 import { resolvePolicy, type PolicyOverrides } from '../core/policy';
+import {
+  buildConsistencyProof,
+  buildInclusionProof,
+  computeDecisionLeafHash,
+  GENESIS_HASH,
+  merkleTreeHash,
+  verifyAuditTrail,
+  verifyConsistencyProof,
+  verifyInclusionProof,
+} from '../core/transparency';
 import { matchFindings, projectionInput, projectOutcome } from '../core/what-if';
 import { DEMO_PROJECT_KEY, DEMO_PROJECT_NAME, findDemoPatch } from '../integrations/demo/dataset';
 import { RUNBOOK_LABEL_PATTERN } from '../integrations/confluence/runbook-label';
@@ -18,15 +28,18 @@ import { DecisionRepository } from '../storage/decisions';
 import { DemoStateRepository } from '../storage/demo-state';
 import type { KeyValueStore } from '../storage/kv';
 import { SettingsRepository, type AppSettings } from '../storage/settings';
+import { digestOf } from '../utils/hash';
 import { minutesBetween, parseDate } from '../utils/time';
 import { round1 } from '../utils/text';
 import type {
   AssessmentResponse,
+  AuditTrailVerificationResponse,
   BootstrapResponse,
   DecisionDigest,
   DecisionPermission,
   DemoStateResponse,
   IssueRiskResponse,
+  OptimizePlanResponse,
   PublicSettings,
   RecordDecisionRequest,
   ReleaseListItem,
@@ -49,6 +62,8 @@ export interface ServiceDeps {
   demoProvider: (state: DemoStateRepository) => ContextProvider;
   liveProvider?: (settings: AppSettings) => ContextProvider;
   access: AccessControl;
+  /** Deployment-time inputs affecting collection (for example TWG query keys and issue limits). */
+  evidenceRevision?: string;
 }
 
 export interface AssessOptions {
@@ -121,6 +136,18 @@ export class GatekeeperService {
 
   async policy(): Promise<ScoringPolicy> {
     return resolvePolicy((await this.settings()).policy);
+  }
+
+  private evidenceConfigVersionFor(mode: DataSourceMode, settings: AppSettings): string {
+    if (mode === 'demo') return 'demo';
+    return `live.${digestOf({
+      runbookLabel: settings.runbookLabel,
+      deploymentRevision: this.deps.evidenceRevision ?? 'default',
+    }).slice(0, 12)}`;
+  }
+
+  private async evidenceConfigVersion(mode: DataSourceMode): Promise<string> {
+    return this.evidenceConfigVersionFor(mode, await this.settings());
   }
 
   private async provider(mode: DataSourceMode): Promise<ContextProvider> {
@@ -197,13 +224,20 @@ export class GatekeeperService {
     const provider = await this.provider(mode);
     const releases = await provider.listReleases(projectKey, { includeReleased });
     const scope = this.scope(mode);
-    const [summaries, latestDecisions] = await Promise.all([
+    const [summaries, latestDecisions, policy, evidenceConfigVersion] = await Promise.all([
       this.assessments.listSummaries(scope, projectKey),
       this.decisions.latestByRelease(mode, projectKey),
+      this.policy(),
+      this.evidenceConfigVersion(mode),
     ]);
     const now = this.now();
     const items: ReleaseListItem[] = releases.map((release) => {
-      const cached = summaries.get(release.id);
+      const indexed = summaries.get(release.id);
+      const cached =
+        indexed?.summary.policyVersion === policy.version &&
+        indexed.summary.evidenceConfigVersion === evidenceConfigVersion
+          ? indexed
+          : undefined;
       const age = cached ? ageMinutes(cached.summary.assessedAt, now) : undefined;
       return {
         release,
@@ -251,37 +285,69 @@ export class GatekeeperService {
     const release = await this.getRelease(mode, projectKey, releaseId);
     const scope = this.scope(mode);
     const policy = await this.policy();
+    const evidenceConfigVersion = await this.evidenceConfigVersion(mode);
     const now = this.now();
     const previous = await this.assessments.getLatest(scope, projectKey, release.id);
     const previousAge = previous ? ageMinutes(previous.assessedAt, now) : Number.POSITIVE_INFINITY;
     const previousAgeSeconds = previous ? (now.getTime() - (parseDate(previous.assessedAt)?.getTime() ?? 0)) / 1000 : Number.POSITIVE_INFINITY;
+    const samePolicy = previous?.policyVersion === policy.version;
+    const sameEvidenceConfig = previous?.evidenceConfigVersion === evidenceConfigVersion;
 
     const reuse =
       previous &&
+      samePolicy &&
+      sameEvidenceConfig &&
       ((!options.force && previousAge <= (options.maxAgeMinutes ?? Number.POSITIVE_INFINITY)) ||
         (options.force &&
           options.throttle &&
           previousAgeSeconds >= 0 &&
-          previousAgeSeconds < REASSESS_THROTTLE_SECONDS &&
-          previous.policyVersion === policy.version));
+          previousAgeSeconds < REASSESS_THROTTLE_SECONDS));
     if (previous && reuse) {
-      return this.respond(scope, refreshAssessment(previous, now, policy), true, policy);
+      return this.respond(scope, refreshAssessment(previous, now, policy), true, policy, evidenceConfigVersion);
     }
 
     const context = await (await this.provider(mode)).collect(release);
-    let assessment = assessRelease(context, { policy, now: this.now() });
-    if (previous) assessment = { ...assessment, delta: computeDelta(previous, assessment) };
+    let assessment = assessRelease(context, { policy, now: this.now(), evidenceConfigVersion });
+    if (previous && samePolicy && sameEvidenceConfig) assessment = { ...assessment, delta: computeDelta(previous, assessment) };
     const stored = await this.assessments.save(scope, assessment, summarizeAssessment(assessment));
-    return this.respond(scope, stored, false, policy);
+    // A settings save can occur while this invocation is collecting evidence.
+    // Re-read after collection so a response from one invocation cannot publish
+    // an assessment scored under a superseded policy.
+    const currentSettings = await this.settingsRepo.get();
+    this.settingsCache = currentSettings;
+    this.providers.delete('live');
+    const currentPolicy = resolvePolicy(currentSettings.policy);
+    const currentEvidenceConfigVersion = this.evidenceConfigVersionFor(mode, currentSettings);
+    if (stored.policyVersion !== currentPolicy.version || stored.evidenceConfigVersion !== currentEvidenceConfigVersion) {
+      // A concurrent save may have committed a result produced under newer settings.
+      // Re-enter through the normal cache gate so the response and assessment never mix policies.
+      return this.assess(mode, projectKey, release.id, { force: true });
+    }
+    return this.respond(scope, stored, false, currentPolicy, currentEvidenceConfigVersion);
   }
 
-  private async respond(scope: AssessmentScope, assessment: ReleaseAssessment, fromCache: boolean, policy: ScoringPolicy): Promise<AssessmentResponse> {
+  private async respond(
+    scope: AssessmentScope,
+    assessment: ReleaseAssessment,
+    fromCache: boolean,
+    policy: ScoringPolicy,
+    evidenceConfigVersion: string,
+  ): Promise<AssessmentResponse> {
     const { projectKey, id } = assessment.release;
     const [history, decisions] = await Promise.all([
       this.assessments.listHistory(scope, projectKey, id),
       this.decisions.list(scope.mode, projectKey, id),
     ]);
-    return { assessment, history, decisions, fromCache, policy };
+    return {
+      assessment,
+      history: history.filter(
+        (item) => item.policyVersion === policy.version && item.evidenceConfigVersion === evidenceConfigVersion,
+      ),
+      decisions,
+      auditVerification: verifyAuditTrail(decisions),
+      fromCache,
+      policy,
+    };
   }
 
   /** Latest stored assessment, re-evaluated for freshness, or undefined. */
@@ -292,7 +358,9 @@ export class GatekeeperService {
     const cached = await this.assessments.getLatest(scope, projectKey, release.id);
     if (!cached) return undefined;
     const policy = await this.policy();
-    return this.respond(scope, refreshAssessment(cached, this.now(), policy), true, policy);
+    const evidenceConfigVersion = await this.evidenceConfigVersion(mode);
+    if (cached.policyVersion !== policy.version || cached.evidenceConfigVersion !== evidenceConfigVersion) return undefined;
+    return this.respond(scope, refreshAssessment(cached, this.now(), policy), true, policy, evidenceConfigVersion);
   }
 
   async issueRisk(
@@ -310,7 +378,15 @@ export class GatekeeperService {
     // Jira resolves a moved work item to its current key, which is the key the assessment scope uses.
     const key = lookup.issue.key.toUpperCase() || issueKey;
     const scope = this.scope(mode);
+    const policy = await this.policy();
+    const evidenceConfigVersion = await this.evidenceConfigVersion(mode);
     let assessment = await this.assessments.getLatest(scope, lookup.projectKey, selected.id);
+    if (
+      assessment &&
+      (assessment.policyVersion !== policy.version || assessment.evidenceConfigVersion !== evidenceConfigVersion)
+    ) {
+      assessment = undefined;
+    }
     if (options.force) {
       assessment = (await this.assess(mode, lookup.projectKey, selected.id, { force: true, throttle: true })).assessment;
     } else if (options.assessIfMissing) {
@@ -325,7 +401,7 @@ export class GatekeeperService {
       }
     }
     if (!assessment) return { mode, issueKey, releases, selectedReleaseId: selected.id, needsAssessment: true };
-    const refreshed = refreshAssessment(assessment, this.now(), await this.policy());
+    const refreshed = refreshAssessment(assessment, this.now(), policy);
     return { mode, issueKey, releases, selectedReleaseId: selected.id, view: buildIssueRiskView(refreshed, key, lookup.issue) };
   }
 
@@ -372,6 +448,103 @@ export class GatekeeperService {
     return this.decisions.list(mode, projectKey, release.id);
   }
 
+  /**
+   * Exact monotone Pareto actionable recourse and Picard-closed Fix-vs-Descope
+   * release scope optimization, computed by the deterministic engine.
+   */
+  async optimizePlan(
+    mode: DataSourceMode,
+    projectKeyInput: string | undefined,
+    releaseId: string,
+    options: { maxAgeMinutes: number },
+  ): Promise<OptimizePlanResponse> {
+    const { assessment } = await this.assess(mode, projectKeyInput, releaseId, { maxAgeMinutes: options.maxAgeMinutes });
+    return {
+      mode,
+      release: assessment.release,
+      assessmentId: assessment.assessmentId,
+      assessedAt: assessment.assessedAt,
+      current: {
+        score: assessment.score,
+        riskLevel: assessment.riskLevel,
+        status: assessment.readiness.status,
+        remainingGates: assessment.gatingFingerprints.length,
+      },
+      evidential: assessment.evidential,
+      recourse: assessment.recourse,
+    };
+  }
+
+  /**
+   * Verify the append-only decision trail with RFC 9162 Merkle inclusion and
+   * consistency proofs and return the latest SLSA VSA readiness certificate for
+   * zero-egress pull-based witnessing.
+   */
+  async verifyAudit(
+    mode: DataSourceMode,
+    projectKeyInput: string | undefined,
+    releaseId: string,
+  ): Promise<AuditTrailVerificationResponse> {
+    const projectKey = this.demoProject(mode, projectKeyInput);
+    const release = await this.getRelease(mode, projectKey, releaseId);
+    const [cached, decisions] = await Promise.all([
+      this.cachedAssessment(mode, projectKey, release.id),
+      this.decisions.list(mode, projectKey, release.id),
+    ]);
+    const verification = verifyAuditTrail(decisions);
+    const ordered = [...decisions].sort((a, b) => a.sequence - b.sequence);
+    const leaves: string[] = [];
+    let prev = GENESIS_HASH;
+    for (const rec of ordered) {
+      const lh = rec.leafHash ?? computeDecisionLeafHash(rec, prev);
+      leaves.push(lh);
+      prev = lh;
+    }
+
+    let latestInclusionProof: AuditTrailVerificationResponse['latestInclusionProof'];
+    if (leaves.length > 0) {
+      const leafIndex = leaves.length - 1;
+      const proof = buildInclusionProof(leaves, leafIndex);
+      const leafHash = leaves[leafIndex] as string;
+      latestInclusionProof = {
+        leafIndex,
+        treeSize: leaves.length,
+        leafHash,
+        proof,
+        verified: verifyInclusionProof(leafHash, leafIndex, leaves.length, proof, verification.merkleRoot),
+      };
+    }
+
+    let latestConsistencyProof: AuditTrailVerificationResponse['latestConsistencyProof'];
+    if (leaves.length >= 2) {
+      const firstSize = leaves.length - 1;
+      const secondSize = leaves.length;
+      const firstRoot = merkleTreeHash(leaves.slice(0, firstSize));
+      const secondRoot = verification.merkleRoot;
+      const proof = buildConsistencyProof(leaves, firstSize, secondSize);
+      latestConsistencyProof = {
+        firstSize,
+        secondSize,
+        firstRoot,
+        secondRoot,
+        proof,
+        verified: verifyConsistencyProof(firstSize, secondSize, firstRoot, secondRoot, proof),
+      };
+    }
+
+    return {
+      mode,
+      release,
+      assessmentId: cached?.assessment.assessmentId,
+      certificate: cached?.assessment.certificate,
+      certificateDigest: cached?.assessment.certificateDigest,
+      verification,
+      latestInclusionProof,
+      latestConsistencyProof,
+      decisions,
+    };
+  }
+
   // -------------------------------------------------------------------------
   // Commands
   // -------------------------------------------------------------------------
@@ -392,6 +565,16 @@ export class GatekeeperService {
     }
     // Decisions are always tied to recent evidence.
     const { assessment } = await this.assess(request.mode, projectKey, release.id, { maxAgeMinutes: DECISION_EVIDENCE_MAX_AGE_MINUTES });
+    if (
+      (request.expectedAssessmentId && request.expectedAssessmentId !== assessment.assessmentId) ||
+      (request.expectedCertificateDigest && request.expectedCertificateDigest !== assessment.certificateDigest)
+    ) {
+      throw new AppError(
+        'CONFLICT',
+        'The release evidence changed after this decision form was opened.',
+        'Review the refreshed assessment and confirm the decision again.',
+      );
+    }
     const status = assessment.readiness.status;
     const overridesRecommendation =
       (request.decision === 'GO' && (status === 'NO_GO' || status === 'NEEDS_INVESTIGATION')) ||
@@ -409,6 +592,7 @@ export class GatekeeperService {
       actor: { accountId: this.deps.viewer.accountId, displayName },
       assessment: summarizeAssessment(assessment),
       overridesRecommendation,
+      certificateDigest: assessment.certificateDigest,
     });
   }
 
@@ -437,6 +621,7 @@ export class GatekeeperService {
       throw forbidden('Only Jira administrators can change Release Gatekeeper settings.');
     }
     const current = await this.settings();
+    const currentPolicy = resolvePolicy(current.policy);
     const runbookLabel = typeof input.runbookLabel === 'string' ? input.runbookLabel.trim() : current.runbookLabel;
     if (!RUNBOOK_LABEL_PATTERN.test(runbookLabel)) {
       throw new ValidationError('Runbook label may contain letters, numbers, hyphens and underscores only', 'runbookLabel');
@@ -453,7 +638,9 @@ export class GatekeeperService {
     };
     const conditionalGo = num(input.conditionalGo, 'conditionalGo', 1, 98);
     const noGo = num(input.noGo, 'noGo', 2, 100);
-    if (conditionalGo !== undefined && noGo !== undefined && conditionalGo >= noGo) {
+    const effectiveConditionalGo = conditionalGo ?? currentPolicy.thresholds.conditionalGo;
+    const effectiveNoGo = noGo ?? currentPolicy.thresholds.noGo;
+    if (effectiveConditionalGo >= effectiveNoGo) {
       throw new ValidationError('The conditional threshold must be lower than the No-Go threshold', 'conditionalGo');
     }
     const policy: PolicyOverrides = {
@@ -479,6 +666,7 @@ export class GatekeeperService {
     };
     await this.settingsRepo.save(next);
     this.settingsCache = next;
+    this.providers.delete('live');
     return this.publicSettings(next, resolvePolicy(next.policy));
   }
 

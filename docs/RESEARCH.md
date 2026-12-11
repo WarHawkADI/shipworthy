@@ -1,6 +1,6 @@
 # Research log
 
-All findings below were verified against official Atlassian documentation, the published `@forge/*` npm packages and the Codegeist 2026 rules. Research date: **30 November 2026**. Where something could not be verified it is marked **UNVERIFIED** and the implementation does not depend on it.
+All findings below were verified against official Atlassian documentation, the published `@forge/*` npm packages and the Codegeist 2026 rules. Initial research: **30 November 2026**. Competition scope, deadline and prize tracks were revalidated on **2 December 2026** against Atlassian's [official Codegeist announcement](https://community.developer.atlassian.com/t/heads-up-developers-codegeist-2026-is-officially-open/103506). Where something could not be verified it is marked **UNVERIFIED** and the implementation does not depend on it.
 
 ## Codegeist 2026 (competition)
 
@@ -56,6 +56,18 @@ Sources: https://developer.atlassian.com/platform/teamwork-graph/ (call-the-team
 * `GET /rest/api/3/mypermissions` (permission checks as the user), `GET /rest/api/3/myself`.
 * Jira Software DevOps APIs (`/rest/devinfo`, `/rest/deployments`, `/rest/builds`, `/rest/security`) are provider write APIs with get-by-provider-key only — **no list-by-issue read**, so they are not usable for discovery. `/rest/dev-status` is **internal/unsupported** and is not used.
 * Confluence: `GET /wiki/rest/api/search?cql=` (scope `search:confluence`); `lastModified` returned per result.
+
+## Research-grounded formal engine (added 10 December 2026)
+
+Every formal extension implemented in `src/core/` is grounded in peer-reviewed papers and published standards verified against Crossref, arXiv, RFC Editor, IETF, CISA and FIRST:
+
+| Module | Implemented method | Verified research & standards basis |
+|---|---|---|
+| `src/core/transparency.ts` & `src/utils/sha256.ts` & `scripts/verify-certificate.mjs` | Portable FIPS 180-4 SHA-256, RFC 8785 JCS canonicalization, in-toto Statement v1 / SLSA VSA readiness certificates, hash-chained RFC 9162 Merkle transparency tree (inclusion + consistency proofs), C2SP checkpoints, pull-based MCP witnessing, and independent `node:crypto` offline verifier | RFC 9162 (CT v2.0), RFC 8785 (JCS), RFC 9943 (IETF SCITT, 2026), in-toto Statement v1, SLSA v1.2 VSA, C2SP tlog-checkpoint v1.1.0, Crosby & Wallach (USENIX Security 2009), Haber & Stornetta (1991) |
+| `src/core/evidential.ts` | Sound monotone risk interval `[R_min, R_max]`, one-sided Subjective Logic binomial opinion `(b, d, u)` (immune to Dempster floor erosion), interval dominance, freshness decay into uncertainty, and per-source epistemic ceiling attribution | Jøsang (2016, *Subjective Logic*), Ismail & Jøsang (2002), Denœux (2019, *IJAR* 109), Bloomfield & Rushby (2024, *Assurance 2.0*), Herd et al. (SAFECOMP 2024), FIRST CVSS v4.0, CISA SSVC & BOD 26-04 (2026) |
+| `src/core/shapley.ts` | Multiplicity-compressed exact `BigInt` DP Owen-Shapley attribution (categories as a priori unions; exact efficiency, symmetry, null-player and quotient axioms) + exact/seeded work-item Shapley attribution | Shapley (1953), Owen (1977), Aziz (2013, *ORL*), Yamazaki & Matsui (2025, arXiv:2511.22208), Balog et al. (2017, *EJOR*), Mitchell et al. (2022, *JMLR*) |
+| `src/core/graph.ts` & `src/integrations/jira/live-provider.ts` | Up to 3-hop Jira dependency traversal, iterative Tarjan SCC circular-blocking detection & DAG condensation, MacCormack/Baldwin propagation cost, leaky Noisy-OR topological upper bound + log-free max-product Dijkstra lower bound `[L, U]`, structural chokepoints, Hassan change dispersion entropy + Gini-Simpson, Avelino release bus factor, and Cataldo-Herbsleb cross-team diagnostic flags | Tarjan (1972), MacCormack et al. (2006), Baldwin et al. (2014), Kempe–Kleinberg–Tardos (2003), Chen et al. (2010 MIA), Fortuin–Kasteleyn–Ginibre (1971), Lengauer & Tarjan (1979), Hassan (ICSE 2009), Abreu et al. (ICSE-SEIP 2025), Avelino et al. (ICPC 2016), Piccolo et al. (ASONAM 2024), Cataldo & Herbsleb (TSE 2013), Mauerer et al. (TSE 2022 — kept diagnostic-only) |
+| `src/core/recourse.ts` | Exact monotone Pareto DP for minimum `(steps, effort)` plans with `O(10)` CXp irredundancy verification, formal preclusion certificates, and Picard dependency-closed Fix-vs-Descope release scope optimizer | Ustun et al. (ACM FAT* 2019), Karimi et al. (ACM FAccT 2021; CSUR 2022), Kothari et al. (ICLR 2024 Spotlight), Ignatiev & Marques-Silva (2021–2026 CXp duality), Picard (1976), Domínguez-Ríos et al. (JSS 2019 / arXiv 2024) |
 
 ## Rate limits
 

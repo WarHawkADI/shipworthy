@@ -85,6 +85,22 @@ export function BlastRadiusTab({ assessment }: { assessment: ReleaseAssessment }
   const realComponents = map.components.filter((c) => !c.placeholder).length;
   const status = assessment.readiness.status;
   const labelAll = map.issues.length <= ALWAYS_LABEL_UP_TO;
+  const nodeLabel = (id: string) => {
+    if (id === 'release') return assessment.release.name;
+    const [kind, key] = id.split(':', 2);
+    if (kind === 'component') return key ?? id;
+    if (kind === 'issue' || kind === 'blocker') return key ?? id;
+    return id;
+  };
+  const relationships = map.edges.map((edge) => {
+    const from = nodeLabel(edge.ends[0]);
+    const to = nodeLabel(edge.ends[1]);
+    return edge.kind === 'blocker'
+      ? `${from} blocks ${to}.`
+      : edge.kind === 'component'
+        ? `${from} affects ${to}.`
+        : `${to} changes ${from}.`;
+  });
 
   return (
     <div className="rg-stack">
@@ -240,6 +256,193 @@ export function BlastRadiusTab({ assessment }: { assessment: ReleaseAssessment }
           Open blocker outside the release; dashed arrows point at the work items it blocks
         </li>
       </ul>
+      <details className="rg-card rg-map__text-view">
+        <summary>Explore this blast radius as a text list</summary>
+        <section aria-label="Blast radius text details" className="rg-stack">
+          <div>
+            <h3>Release</h3>
+            <p>
+              {assessment.release.name}: {STATUS_LABEL[status]}, risk {assessment.score} ({assessment.riskLevel}).
+            </p>
+          </div>
+          <div>
+            <h3>Impacted components</h3>
+            <ul>
+              {map.components.map((component) => (
+                <li key={component.name}>
+                  <strong>{component.name}</strong> — health {component.health}
+                  {component.owner ? `, owner ${component.owner}` : ', owner not identified'}; {component.issueCount} mapped work item
+                  {component.issueCount === 1 ? '' : 's'} and {component.openRisks} open risk{component.openRisks === 1 ? '' : 's'}.
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div>
+            <h3>Work items</h3>
+            <ul>
+              {map.issues.map((issue) => (
+                <li key={issue.key}>
+                  <button
+                    type="button"
+                    className="rg-button rg-button--subtle rg-button--small"
+                    onClick={() => nav.openIssue(issue.key)}
+                    aria-label={`Open ${issueDescription(issue)}`}
+                  >
+                    {issue.key}
+                  </button>{' '}
+                  <span>{issueDescription(issue)}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+          {map.blockers.length > 0 ? (
+            <div>
+              <h3>Open blockers outside this release</h3>
+              <ul>
+                {map.blockers.map((blocker) => (
+                  <li key={blocker.key}>
+                    <button
+                      type="button"
+                      className="rg-button rg-button--subtle rg-button--small"
+                      onClick={() => nav.openIssue(blocker.key)}
+                    >
+                      {blocker.key}
+                    </button>{' '}
+                    {blocker.summary} · {blocker.status}
+                    {blocker.owner ? ` · owner ${blocker.owner}` : ''} · blocks {blocker.targets.join(', ')}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          <div>
+            <h3>Relationships</h3>
+            <ul>
+              {relationships.map((relationship, index) => (
+                <li key={`${relationship}-${index}`}>{relationship}</li>
+              ))}
+            </ul>
+          </div>
+        </section>
+      </details>
+
+      <section className="rg-card rg-stack" aria-label="Graph intelligence">
+        <div className="rg-row rg-row--between">
+          <h3>Graph intelligence &amp; socio-technical signals</h3>
+          <span className="rg-subtlest rg-small">
+            {assessment.graph.nodeCount} nodes · {assessment.graph.edgeCount} edges · digest <code>{assessment.graph.graphDigest}</code>
+          </span>
+        </div>
+
+        {assessment.graph.cycles.length > 0 ? (
+          <div className="rg-banner rg-banner--danger" role="alert">
+            <div className="rg-stack rg-stack--tight">
+              <strong>
+                Tarjan SCC detected {assessment.graph.cycles.length} circular blocking deadlock
+                {assessment.graph.cycles.length === 1 ? '' : 's'}
+              </strong>
+              <ul style={{ margin: 0, paddingLeft: 18 }} className="rg-small">
+                {assessment.graph.cycles.map((cycle) => (
+                  <li key={cycle.nodes.join('+')}>{cycle.witnessCycle.join(' → ')}</li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        ) : null}
+
+        <div className="rg-grid rg-grid--stats">
+          <div className="rg-stat">
+            <span className="rg-stat__label">Cascade risk [L, U]</span>
+            <span className="rg-stat__value" style={{ fontSize: 18 }}>
+              {Math.round(assessment.graph.cascadeRisk.lowerBound * 100)}%–{Math.round(assessment.graph.cascadeRisk.upperBound * 100)}%
+            </span>
+            <span className="rg-subtlest">Max-path to Noisy-OR bound</span>
+          </div>
+          <div className="rg-stat">
+            <span className="rg-stat__label">Propagation &amp; depth</span>
+            <span className="rg-stat__value" style={{ fontSize: 18 }}>
+              {Math.round(assessment.graph.propagationCost * 100)}% · {assessment.graph.maxDependencyDepth}-hop
+            </span>
+            <span className="rg-subtlest">
+              {assessment.graph.cycles.length === 0 ? 'DAG verified (0 cycles)' : `${assessment.graph.cycles.length} cycle(s)`}
+            </span>
+          </div>
+          <div className="rg-stat">
+            <span className="rg-stat__label">Change dispersion</span>
+            <span className="rg-stat__value" style={{ fontSize: 18, textTransform: 'capitalize' }}>
+              {assessment.graph.dispersion.label}
+            </span>
+            <span className="rg-subtlest">
+              Entropy {assessment.graph.dispersion.shannonEntropy} · Gini {assessment.graph.dispersion.giniSimpson}
+            </span>
+          </div>
+          <div className="rg-stat">
+            <span className="rg-stat__label">Release bus factor</span>
+            <span className={`rg-stat__value${assessment.graph.busFactor.atRisk ? ' rg-stat__value--danger' : ''}`} style={{ fontSize: 18 }}>
+              {assessment.graph.busFactor.value > 0 ? assessment.graph.busFactor.value : '—'}
+            </span>
+            <span className="rg-subtlest">{assessment.graph.busFactor.atRisk ? 'Single-owner bottleneck' : 'Avelino truck factor'}</span>
+          </div>
+        </div>
+
+        <p className="rg-subtlest rg-small" style={{ margin: 0 }}>
+          {assessment.graph.cascadeRisk.priorNote}
+        </p>
+
+        <div className="rg-grid rg-grid--two" style={{ alignItems: 'start' }}>
+          <div className="rg-stack rg-stack--tight">
+            <h4 className="rg-heading-4">Strongest propagation paths</h4>
+            {assessment.graph.cascadeRisk.topPaths.length === 0 ? (
+              <span className="rg-muted rg-small">No active failure propagation paths into this release.</span>
+            ) : (
+              <ol className="rg-stack rg-stack--tight rg-small" style={{ margin: 0, paddingLeft: 18 }}>
+                {assessment.graph.cascadeRisk.topPaths.map((p) => (
+                  <li key={p.path.join('->')}>
+                    <strong>{p.path.join(' → ')}</strong>{' '}
+                    <span className="rg-subtlest">({Math.round(p.probability * 100)}% prior)</span>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </div>
+          <div className="rg-stack rg-stack--tight">
+            <h4 className="rg-heading-4">Structural chokepoints</h4>
+            {assessment.graph.chokepoints.length === 0 ? (
+              <span className="rg-muted rg-small">No single-node chokepoints identified.</span>
+            ) : (
+              <ul className="rg-stack rg-stack--tight rg-small" style={{ margin: 0, paddingLeft: 18 }}>
+                {assessment.graph.chokepoints.map((cp) => (
+                  <li key={`${cp.type}:${cp.key}`}>
+                    <strong>{cp.key}</strong> <span className="rg-subtlest">({cp.type})</span> — {cp.reason}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+
+        <div className="rg-stack rg-stack--tight">
+          <h4 className="rg-heading-4">Ownership &amp; cross-team diagnostics</h4>
+          <span className="rg-small rg-muted">{assessment.graph.busFactor.note}</span>
+          {assessment.graph.coordinationFlags.length > 0 ? (
+            <ul className="rg-stack rg-stack--tight rg-small" style={{ margin: 0, paddingLeft: 18 }}>
+              {assessment.graph.coordinationFlags.map((flag) => (
+                <li key={`${flag.blockerKey}->${flag.blockedKey}`}>
+                  <strong>
+                    {flag.blockerKey} → {flag.blockedKey}
+                  </strong>{' '}
+                  <span className="rg-muted">
+                    ({flag.blockerProject} → {flag.blockedProject}
+                    {flag.blockerOwner ? `, blocker owner: ${flag.blockerOwner}` : ''}) — cross-team coordination needed (diagnostic only).
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <span className="rg-subtlest rg-small">No cross-project blocking edges detected.</span>
+          )}
+        </div>
+      </section>
     </div>
   );
 }

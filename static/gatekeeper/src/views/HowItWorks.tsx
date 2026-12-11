@@ -168,6 +168,32 @@ export function HowItWorks({ boot, onBack, onSettingsSaved }: { boot: BootstrapR
       </section>
 
       <section className="rg-card rg-stack rg-stack--tight">
+        <h2 className="rg-heading-3">Formal &amp; research foundations</h2>
+        <ul style={{ margin: 0, paddingLeft: 18 }} className="rg-stack rg-stack--tight">
+          <li>
+            <strong>Sound evidential risk intervals [R_min, R_max] &amp; Subjective Logic</strong> — one-sided belief/disbelief/uncertainty tuples
+            (Jøsang 2016; Denœux 2019; Assurance 2.0) prevent unrelated passing checks from washing out verified blockers while exposing epistemic risk ceilings.
+          </li>
+          <li>
+            <strong>Exact Owen-Shapley attribution (BigInt DP)</strong> — cooperative game-theoretic allocation with risk categories as coalitions
+            (Owen 1977; Yamazaki &amp; Matsui 2025) satisfies exact efficiency, symmetry and quotient axioms under category caps and clamping.
+          </li>
+          <li>
+            <strong>Multi-hop blast-radius graph intelligence</strong> — Tarjan SCC deadlock detection, leaky Noisy-OR cascade bounds [L, U] via
+            log-free max-product Dijkstra, structural chokepoints, Hassan change dispersion and Avelino bus factor.
+          </li>
+          <li>
+            <strong>Exact Pareto actionable recourse &amp; Picard-closed descoping</strong> — monotone DP with CXp irredundancy verification,
+            formal preclusion certificates (ICLR 2024) and dependency-closed Fix-vs-Descope trade-offs.
+          </li>
+          <li>
+            <strong>Cryptographic transparency</strong> — RFC 8785 JCS canonicalization, FIPS 180-4 SHA-256, in-toto/SLSA VSA readiness certificates,
+            hash-chained RFC 9162 Merkle decision logs and C2SP checkpoints for offline verification without egress.
+          </li>
+        </ul>
+      </section>
+
+      <section className="rg-card rg-stack rg-stack--tight">
         <h2 className="rg-heading-3">Privacy and permissions</h2>
         <ul style={{ margin: 0, paddingLeft: 18 }} className="rg-stack rg-stack--tight">
           <li>Runs entirely on Atlassian Forge. No external servers, no third-party AI services, no outbound egress.</li>

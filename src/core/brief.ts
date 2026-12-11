@@ -120,6 +120,11 @@ export function toReadinessBrief(assessment: ReleaseAssessment, policy: ScoringP
   lines.push(
     `Risk ${assessment.score}/100 (${LEVEL_LABEL[assessment.riskLevel]}) · confidence ${assessment.confidence.score}% (${assessment.confidence.level}) · evidence coverage ${assessment.coverage.percent}% · assessed ${utc(assessment.assessedAt)}`,
   );
+  if (assessment.evidential.epistemicWidth > 0) {
+    lines.push(
+      `Sound risk interval: [${assessment.evidential.verifiedFloor}, ${assessment.evidential.plausibleCeiling}] (±${assessment.evidential.epistemicWidth} pts epistemic uncertainty from unverified or ageing sources)`,
+    );
+  }
   if (assessment.mode === 'demo') lines.push('', '_Demo workspace: synthetic data, not read from this site._');
 
   lines.push('', escapeMarkdown(readiness.headline));
@@ -127,7 +132,10 @@ export function toReadinessBrief(assessment: ReleaseAssessment, policy: ScoringP
   if (readiness.reasons.length > MAX_REASONS) lines.push(`- …and ${readiness.reasons.length - MAX_REASONS} more`);
 
   const pathText = pathLine(assessment, path);
-  if (pathText) lines.push('', `**Path to Go:** ${pathText.charAt(0).toUpperCase()}${pathText.slice(1)}`);
+  if (pathText) {
+    lines.push('', `**Path to Go:** ${pathText.charAt(0).toUpperCase()}${pathText.slice(1)}`);
+    lines.push('_Projection only: assumes today’s evidence coverage and confidence. Re-assess after the fixes to confirm readiness._');
+  }
 
   const recs = assessment.recommendations;
   if (recs.length > 0) {

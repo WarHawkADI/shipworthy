@@ -22,16 +22,17 @@ Taken from the built-in demo workspace in the local preview, which runs the same
 |---|---|
 | **Release dashboard** (Jira project page) | Every release with verdict, risk score and level, blockers, evidence coverage, confidence, last assessment and latest decision. Search, verdict filters, include-released toggle, refresh, "assess all", onboarding |
 | **Release detail** | Gauge, verdict and reasons, confidence, coverage, freshness, risk trend, "what changed" delta, key signals. Tabs: **Findings** (confirmed blockers / potential risks / evidence gaps), **Blast radius**, **Remediation plan**, **Evidence** (coverage per source plus every work item, link, PR, deployment, build, vulnerability, component and runbook), **Score breakdown**, **Decisions** |
-| **Blast-radius map** | An interactive map of the release: impacted components (coloured by health), work items (sized by their share of the risk, outlined by their worst finding) and open blockers reaching in from outside the release. Keyboard accessible; select a work item to see its risk |
-| **Path to Go and what-if** | Each remediation step shows the projected score and verdict once it and all earlier steps are done, for example "steps 1–3 reach Go with conditions, steps 1–5 reach Go". Tick any steps for a live what-if, computed by the same engine with today's evidence. Caps are respected because every step is re-scored |
-| **Shareable brief** | **Copy brief** puts a Markdown summary on the clipboard: verdict, score, blockers, path to Go, next steps with owners and projected scores, and the latest decision, judged against the assessment it was made on. Paste it into a Confluence page, a Jira comment or a pull request; their editors render the Markdown. The engine builds it from the assessment on screen, so it says exactly what the page says. Titles, names and justifications are escaped, so third-party text cannot add disguised links, images, HTML or headings |
+| **Blast-radius map & graph intelligence** | An interactive map of the release (with an equivalent keyboard-accessible text view) plus multi-hop dependency analysis (up to 3 hops), Tarjan SCC deadlock detection, leaky Noisy-OR cascade bounds `[L, U]` with strongest witness paths, structural chokepoints, Hassan change dispersion, Avelino release bus factor, and cross-team coordination flags |
+| **Path to Go, Pareto recourse & Fix-vs-Descope** | Cumulative re-scored projections, interactive what-if, exact monotone Pareto DP plans verified for CXp minimality (with formal preclusion certificates when missing evidence blocks Go), and Picard dependency-closed Fix-vs-Descope trade-offs ("descope PAY-201 + PAY-202 to ship 10/12 items with 1 fix instead of 3") |
+| **Sound evidential intervals & Owen-Shapley** | Exact monotone risk interval `[R_min, R_max]` and one-sided Subjective Logic opinion `(b, d, u)` (passing checks never dilute confirmed blockers), paired with exact `BigInt`-DP Owen-Shapley attribution with risk categories as coalitions |
+| **Shareable brief** | **Copy brief** puts a Markdown summary on the clipboard: verdict, score, sound risk interval (when epistemic gaps exist), blockers, path to Go, next steps with owners and projected scores, and the latest decision. Titles, names and justifications are escaped against Markdown injection |
 | **Explainable findings** | Each finding states what was discovered, why it matters, which entities are affected and the next step, with provenance and points |
 | **Issue panel** | A work item's contribution to its release's risk (points, share, rank), its findings, blocking relationships, components and linked PRs, deployments, builds and vulnerabilities |
 | **Deterministic scoring** | Explicit weights, severity multipliers, per-category caps, gates, cross-source de-duplication, confidence, evidence coverage and freshness. Missing data is never treated as safe |
-| **Go/No-Go audit** | Record Go or No-Go with a justification. Entries are append-only, keep the actor, time, channel (Jira or agent) and assessment snapshot, and flag overrides of the recommendation |
-| **Rovo** | *Release Gatekeeper* agent plus the `release-readiness-audit` skill, backed by seven deterministic actions, including a what-if simulator. Asked for something to share, the agent returns a brief in the same format as **Copy brief**, built by the same code |
-| **MCP** | `rovo:mcp` server exposing `analyze_release_blast_radius`, `get_release_readiness_report`, `simulate_release_fixes`, `check_runbook_freshness`, `record_release_decision`, `list_releases`, `get_issue_release_risk` |
-| **Built for production** | Per-request time budget keeps every request inside Forge limits; slow or rate-limited sources degrade to partial evidence instead of failing. Versioned storage splits very large assessments across values. WCAG checks with axe-core, and CI on every push |
+| **Tamper-evident Go/No-Go audit** | Append-only decisions bound to both `assessmentId` and the SHA-256 digest of an in-toto/SLSA VSA readiness certificate, chained into an RFC 9162 Merkle transparency log with C2SP checkpoints, inclusion/consistency proofs, and a standalone offline verifier (`scripts/verify-certificate.mjs`) |
+| **Rovo** | *Release Gatekeeper* agent plus the `release-readiness-audit` skill, backed by nine deterministic actions — including what-if simulation, Pareto/descope optimization, and Merkle audit verification |
+| **MCP** | `rovo:mcp` server exposing `analyze_release_blast_radius`, `get_release_readiness_report`, `simulate_release_fixes`, `optimize_release_plan`, `verify_audit_trail`, `check_runbook_freshness`, `record_release_decision`, `list_releases`, `get_issue_release_risk` |
+| **Built for production** | Policy- and evidence-configuration-versioned caches cannot mix rules or data sources. Immutable assessment candidates prevent a slower collector from overwriting fresher evidence. Budgets cover Jira pagination, Teamwork Graph, Confluence and retries; storage retries are isolated by unique part records. WCAG checks run with axe-core, and CI runs on every push |
 | **Demo workspace** | A synthetic, clearly labelled Payments Platform project: v2.4.0 is **No-Go**, v2.5.0 is **Go**. Includes one-click simulated remediation and reset |
 
 ## Architecture
@@ -62,7 +63,7 @@ Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · Decisions: [docs/TECHNI
 
 ```bash
 npm install
-npm run verify          # typecheck, lint, 209 tests, security scan, UI build, manifest validation, Forge bundle check
+npm run verify          # typecheck, lint, 260 tests, security scan, UI build, manifest validation, Forge bundle check
 ```
 
 ### Deploy
@@ -119,13 +120,15 @@ test/               backend tests; UI tests live next to the UI source
 
 ## Testing
 
-209 automated tests, run in CI on every push ([.github/workflows/ci.yml](.github/workflows/ci.yml)):
+260 automated tests, run in CI on every push ([.github/workflows/ci.yml](.github/workflows/ci.yml)):
+
+* **Formal & mathematical proofs**: brute-force cross-checks for exact `BigInt`-DP Owen-Shapley attribution (efficiency, symmetry, null-player and quotient axioms), sound evidential `[R_min, R_max]` and Subjective Logic one-sided invariance, Tarjan SCC circular-blocking deadlocks and leaky Noisy-OR `[L, U]` bounds, exact monotone Pareto recourse (CXp irredundancy, preclusion certificates, Picard-closed Fix-vs-Descope), and RFC 8785 JCS + FIPS 180-4 SHA-256 + RFC 9162 Merkle inclusion/consistency proofs cross-verified offline with `node:crypto` (`scripts/verify-certificate.mjs`).
 
 * **Scoring scenarios**: critical vulnerability, blocking issues, multiple risks with caps and clamping, missing evidence, healthy release, remediation with delta, determinism under input reordering, cross-source de-duplication, time-based confidence decay.
 * **Unit tests**: confidence, coverage, recommendations (counterfactual impact with caps), path-to-Go and what-if projections (caps across steps, evidence gaps), the readiness brief, normalisation, hashing.
-* **Integration tests**: Jira, Teamwork Graph and Confluence adapters (pagination, errors in HTTP 200, partial data, 429 back-off, time budget, 403/404/500, unsafe URLs, CQL injection), storage (append-only audit, concurrent writers, per-user isolation, TTL, very large assessments split across values, older schema versions ignored), service (including work items added after the cached assessment), resolvers and actions (including one score across UI, Rovo and MCP).
+* **Integration tests**: Jira, Teamwork Graph and Confluence adapters (pagination, errors in HTTP 200, partial data, 429 back-off, exhausted time budgets, 403/404/500, unsafe URLs, CQL injection), storage (append-only audit, concurrent writers, failed split commits, post-commit index failure, per-user isolation, TTL, very large assessments, older schema versions ignored), service (policy changes, decision races, stale work-item scope), resolvers and actions (including one score across UI, Rovo and MCP).
 * **Security tests**: input validation, LLM-input handling, identity taken only from the platform context, no internal error leakage.
-* **UI tests** (jsdom against the real engine): loading, error, empty, assessment, remediation, path to Go and live what-if, blast-radius map with keyboard navigation, readiness brief (clipboard and manual fallback), decision history and override acknowledgement, score breakdown, issue panel.
+* **UI tests** (jsdom against the real engine): loading and stale-result races, error and empty states, assessment, remediation, conditional path to Go and live what-if, SVG and text blast-radius navigation, readiness brief (clipboard and manual fallback), evidence-bound decisions and override acknowledgement, score breakdown, and issue panel.
 * **Accessibility**: axe-core WCAG 2.1 A/AA checks on the dashboard, every release tab, the what-if panel, the issue panel and the scoring explainer.
 
 ## Rovo setup

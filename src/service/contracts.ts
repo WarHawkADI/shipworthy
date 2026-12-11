@@ -1,3 +1,4 @@
+import type { AuditVerification, EvidentialBounds, OptimalRecourse, ReadinessCertificate } from '../models/analytics';
 import type { AssessmentSummary, ProjectedOutcome, ReleaseAssessment } from '../models/assessment';
 import type { DataSourceMode } from '../models/common';
 import type { DecisionChannel, DecisionRecord, ReleaseDecisionValue } from '../models/decision';
@@ -80,9 +81,46 @@ export interface AssessmentResponse {
   /** Earlier assessments, oldest first (for the trend sparkline). */
   history: AssessmentSummary[];
   decisions: DecisionRecord[];
+  /** Live RFC 9162 Merkle + hash-chain integrity verification of `decisions`. */
+  auditVerification: AuditVerification;
   fromCache: boolean;
   /** The policy this assessment was scored or refreshed with. Browser projections must use it, not the policy loaded at startup. */
   policy: ScoringPolicy;
+}
+
+export interface OptimizePlanResponse {
+  mode: DataSourceMode;
+  release: ReleaseSummary;
+  assessmentId: string;
+  assessedAt: string;
+  current: ProjectedOutcome;
+  evidential: EvidentialBounds;
+  recourse: OptimalRecourse;
+}
+
+export interface AuditTrailVerificationResponse {
+  mode: DataSourceMode;
+  release: ReleaseSummary;
+  assessmentId?: string;
+  certificate?: ReadinessCertificate;
+  certificateDigest?: string;
+  verification: AuditVerification;
+  latestInclusionProof?: {
+    leafIndex: number;
+    treeSize: number;
+    leafHash: string;
+    proof: string[];
+    verified: boolean;
+  };
+  latestConsistencyProof?: {
+    firstSize: number;
+    secondSize: number;
+    firstRoot: string;
+    secondRoot: string;
+    proof: string[];
+    verified: boolean;
+  };
+  decisions: DecisionRecord[];
 }
 
 export interface IssueRiskResponse {
@@ -103,6 +141,10 @@ export interface RecordDecisionRequest {
   decision: ReleaseDecisionValue;
   justification: string;
   channel: DecisionChannel;
+  /** If supplied, the decision is rejected unless it is about this exact assessment. */
+  expectedAssessmentId?: string;
+  /** If supplied, the decision is rejected unless the assessment's SLSA VSA SHA-256 digest matches. */
+  expectedCertificateDigest?: string;
 }
 
 /** Deterministic what-if: the projected result if the referenced findings were resolved. */

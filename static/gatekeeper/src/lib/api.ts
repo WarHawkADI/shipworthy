@@ -2,6 +2,7 @@ import { invoke } from '@forge/bridge';
 import type {
   ApiResult,
   AssessmentResponse,
+  AuditTrailVerificationResponse,
   BootstrapResponse,
   DataSourceMode,
   DecisionRecord,
@@ -51,8 +52,24 @@ export const api = {
   getIssueRisk: (mode: DataSourceMode, options: { issueKey?: string; releaseId?: string; refresh?: boolean }) =>
     call<IssueRiskResponse>('getIssueRisk', { mode, ...options }),
   listDecisions: (mode: DataSourceMode, releaseId: string) => call<DecisionRecord[]>('listDecisions', { mode, releaseId }),
-  recordDecision: (mode: DataSourceMode, releaseId: string, decision: ReleaseDecisionValue, justification: string) =>
-    call<DecisionRecord>('recordDecision', { mode, releaseId, decision, justification }),
+  recordDecision: (
+    mode: DataSourceMode,
+    releaseId: string,
+    decision: ReleaseDecisionValue,
+    justification: string,
+    expectedAssessmentId: string,
+    expectedCertificateDigest?: string,
+  ) =>
+    call<DecisionRecord>('recordDecision', {
+      mode,
+      releaseId,
+      decision,
+      justification,
+      expectedAssessmentId,
+      ...(expectedCertificateDigest ? { expectedCertificateDigest } : {}),
+    }),
+  verifyAudit: (mode: DataSourceMode, releaseId: string) =>
+    call<AuditTrailVerificationResponse>('verifyAudit', { mode, releaseId }),
   applyDemoPatch: (patchId: string) => call<AssessmentResponse>('applyDemoPatch', { patchId }),
   resetDemo: () => call<DemoStateResponse>('resetDemo'),
   saveSettings: (input: Record<string, unknown>) => call<PublicSettings>('saveSettings', input),

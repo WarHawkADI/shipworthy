@@ -8,7 +8,8 @@
 - [x] Forge KVS storage: per-user cache, append-only decision audit, settings
 - [x] Custom UI: dashboard, release detail (6 tabs), issue panel, how-it-works, settings, empty/loading/error states
 - [x] Rovo agent, `release-readiness-audit` skill, 7 actions, `rovo:mcp`
-- [x] 209 tests (unit, integration, security, UI); lint; typecheck; offline manifest validation; Forge bundle check; security scan
+- [x] 260 tests (unit, formal/brute-force math, integration, security, UI, axe-core); lint; typecheck; offline manifest validation; Forge bundle check; security scan
+- [x] Research-grade deterministic upgrades: multi-hop dependency traversal + Tarjan SCC cycles, leaky Noisy-OR `[L, U]` cascade & chokepoints, Hassan dispersion & Avelino bus factor, sound `[R_min, R_max]` evidential intervals + Subjective Logic, exact `BigInt` DP Owen-Shapley attribution, exact monotone Pareto recourse + Picard-closed Fix-vs-Descope, RFC 8785 JCS + in-toto/SLSA VSA certificates + RFC 9162 Merkle audit log + offline verifier (`scripts/verify-certificate.mjs`), plus `optimize_release_plan` & `verify_audit_trail` Rovo/MCP tools
 - [x] Documentation, demo script, Devpost draft
 - [x] Optional live sandbox seeding script (`npm run seed:sandbox`, dry run by default)
 - [x] Path to Go (projected verdict per plan step) and what-if simulation in the UI, Rovo and MCP (`simulate_release_fixes`)
@@ -33,5 +34,5 @@
 - [ ] Add `app.rovo` metadata once the Forge CLI schema accepts it (see KNOWN_LIMITATIONS.md)
 
 ## Nice to have
-- [ ] Transitive dependency chains
+- [x] Transitive dependency chains (up to 3 hops in live Jira + Tarjan SCC cycle detection)
 - [ ] Marketplace listing (paid listing required for multi-app compatibility)

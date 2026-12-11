@@ -1,6 +1,6 @@
 # Judge setup guide
 
-Release Gatekeeper works on any Jira Cloud site. **The full 5-minute demo needs no setup beyond installing the app**: it includes a synthetic, clearly labelled demo workspace (project `PAY`, releases v2.4.0 and v2.5.0). Live data works on any project with versions.
+Release Gatekeeper works on any Jira Cloud site. **The reproducible Jira demo needs no tenant data setup beyond installing the app**: it includes a synthetic, clearly labelled demo workspace (project `PAY`, releases v2.4.0 and v2.5.0). Rovo and MCP are part of the full walkthrough and need the site requirements below. Live data works on any project with versions.
 
 ## Requirements
 
@@ -26,10 +26,11 @@ Release Gatekeeper works on any Jira Cloud site. **The full 5-minute demo needs 
 4. Click **Investigate** on v2.4.0. Then:
    * **Findings**: three blockers, each explaining what was found, why it matters, what is affected and what to do next.
    * **Blast radius**: the release at the centre, impacted components by health, work items sized by risk, and the two blockers (PAY-231, PLAT-88) reaching in from outside the release. Select `PAY-201` to open its risk view.
-   * **Remediation plan**: the *Path to Go* says steps 1–3 reach *Go with conditions* (risk 23) and steps 1–5 reach *Go*. Click **Select steps 1–3** to see the live what-if: risk 91 → 23, No-Go → Go with conditions.
+   * **Accessible map**: expand **Explore this blast radius as a text list** to inspect the same components, work items and blocker relationships without reading the SVG.
+   * **Remediation plan**: the *Path to Go* projects steps 1–3 to *Go with conditions* (risk 23) and steps 1–5 to *Go*. Click **Select steps 1–3** to see the live what-if: risk 91 → 23, No-Go → Go with conditions. The prominent caveat states that this is a projection using today's evidence, not a new assessment.
    * **Simulate: resolve PAY-231** applies a demo fix and re-assesses: risk 91 → 75, with a finding-by-finding explanation.
    * **Score breakdown** shows every weight, cap and multiplier.
-   * **Decisions**: record a Go/No-Go with a justification and see the audit trail. A Go against a No-Go must be acknowledged as an override.
+   * **Decisions**: record a Go/No-Go with a justification and see the audit trail. A Go against a No-Go must be acknowledged as an override. If another assessment appears while the form is open, the server rejects the stale decision and asks for a second review.
 5. Click any work item chip, such as `PAY-201`, to see the issue-level risk view. The same view appears as the **Release risk** issue panel on real issues.
 6. Use **Reset demo** (top banner) to start over.
 

@@ -1,3 +1,10 @@
+import type {
+  EvidentialBounds,
+  GameTheoreticAttribution,
+  GraphBlastAnalysis,
+  OptimalRecourse,
+  ReadinessCertificate,
+} from './analytics';
 import type { DataSourceMode, Severity } from './common';
 import type {
   BuildEvidence,
@@ -137,13 +144,15 @@ export interface AssessmentEntities {
 }
 
 /** Bumped when the stored shape changes; cached assessments with another version are treated as not cached. */
-export const ASSESSMENT_SCHEMA_VERSION = 2;
+export const ASSESSMENT_SCHEMA_VERSION = 4;
 
 export interface ReleaseAssessment {
   schemaVersion: typeof ASSESSMENT_SCHEMA_VERSION;
   assessmentId: string;
   engineVersion: string;
   policyVersion: string;
+  /** Content version of non-policy inputs that determine which evidence is collected. */
+  evidenceConfigVersion: string;
   mode: DataSourceMode;
   release: ReleaseSummary;
   assessedAt: string;
@@ -153,6 +162,18 @@ export interface ReleaseAssessment {
   confidence: Confidence;
   coverage: EvidenceCoverageSummary;
   freshness: Freshness;
+  /** Sound monotone risk interval [R_min, R_max] and one-sided Subjective Logic opinion. */
+  evidential: EvidentialBounds;
+  /** Exact BigInt-DP Owen-Shapley finding/category attribution and work-item Shapley values. */
+  attribution: GameTheoreticAttribution;
+  /** Multi-hop graph blast-radius analysis: Tarjan SCC cycles, leaky Noisy-OR [L, U], chokepoints, bus factor. */
+  graph: GraphBlastAnalysis;
+  /** Exact Pareto-optimal actionable recourse and Picard-closed Fix-vs-Descope trade-offs. */
+  recourse: OptimalRecourse;
+  /** in-toto Statement v1 / SLSA VSA readiness attestation. */
+  certificate: ReadinessCertificate;
+  /** Canonical RFC 8785 JCS SHA-256 digest of `certificate`. */
+  certificateDigest: string;
   /** Sorted by contribution (desc), then severity. */
   findings: Finding[];
   gatingFingerprints: string[];
@@ -195,6 +216,12 @@ export interface AssessmentDelta {
 export interface AssessmentSummary {
   assessmentId: string;
   assessedAt: string;
+  /** Missing on summaries written by older app versions. */
+  policyVersion?: string;
+  /** Missing on summaries written before evidence-source configuration was versioned. */
+  evidenceConfigVersion?: string;
+  /** Cryptographic SHA-256 digest of the in-toto/SLSA VSA certificate. */
+  certificateDigest?: string;
   mode: DataSourceMode;
   score: number;
   riskLevel: RiskLevel;

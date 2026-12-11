@@ -48,6 +48,9 @@ describe('readiness brief', () => {
     expect(lines).toContain(
       '**Path to Go:** Steps 1–3 reach Go with conditions (projected risk 23); steps 1–5 reach Go (projected risk 5).',
     );
+    expect(lines).toContain(
+      '_Projection only: assumes today’s evidence coverage and confidence. Re-assess after the fixes to confirm readiness._',
+    );
     expect(lines).toContain('2. Resolve PAY-231 (owner: Priya Natarajan): −18 pts → 45, No-Go');
     expect(lines).toContain('3. Resolve PLAT-88 (owner: Marco Silva): −18 pts → 23, Go with conditions');
     expect(lines.filter((l) => /^\d+\. /.test(l))).toHaveLength(5);

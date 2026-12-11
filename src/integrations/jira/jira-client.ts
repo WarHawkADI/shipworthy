@@ -1,6 +1,7 @@
 import { route } from '@forge/api';
 import type { ProductFetcher } from '../fetcher';
-import { DEFAULT_RETRY, ensureOk, readJson, requestWithRetry, type RetryOptions } from '../http';
+import { DEFAULT_RETRY, ensureOk, hasRequestBudget, readJson, requestWithRetry, type RetryOptions } from '../http';
+import { IntegrationError } from '../http';
 
 export interface JiraStatus {
   name?: string;
@@ -107,6 +108,9 @@ export class JiraClient {
   ) {}
 
   private async getJson<T>(path: ReturnType<typeof route>, what: string): Promise<T> {
+    if (!hasRequestBudget(this.retry)) {
+      throw new IntegrationError(`${what} was not started because the request time budget was exhausted.`, 'jira');
+    }
     const res = await requestWithRetry(() => this.fetcher.requestJira(path, { headers: { Accept: 'application/json' } }), this.retry);
     await ensureOk(res, 'jira', what);
     return readJson<T>(res, 'jira');
@@ -142,6 +146,7 @@ export class JiraClient {
     const issues: JiraIssue[] = [];
     let nextPageToken: string | undefined;
     for (;;) {
+      if (!hasRequestBudget(this.retry)) return { issues, truncated: true };
       const body = JSON.stringify({
         jql,
         fields: ISSUE_FIELDS,
