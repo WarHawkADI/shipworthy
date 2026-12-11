@@ -1,3 +1,4 @@
+import { computeDecisionLeafHash, GENESIS_HASH, merkleTreeHash } from '../core/transparency';
 import type { DataSourceMode } from '../models/common';
 import type { DecisionRecord } from '../models/decision';
 import { buildKey, listAll, type KeyValueStore } from './kv';
@@ -32,16 +33,31 @@ export class DecisionRepository {
     return latest;
   }
 
-  async append(record: Omit<DecisionRecord, 'id' | 'sequence'>): Promise<DecisionRecord> {
+  async append(
+    record: Omit<DecisionRecord, 'id' | 'sequence' | 'previousHash' | 'leafHash' | 'merkleRoot'>,
+  ): Promise<DecisionRecord> {
     const prefix = this.releasePrefix(record.mode, record.projectKey, record.releaseId);
     let lastTried = 0;
     for (let attempt = 0; attempt < MAX_APPEND_ATTEMPTS; attempt++) {
       const existing = await this.list(record.mode, record.projectKey, record.releaseId);
+      const oldestFirst = [...existing].sort((a, b) => a.sequence - b.sequence);
       // Never reuse a sequence that was already contended, even if the listing lags behind writes.
       const sequence = Math.max((existing[0]?.sequence ?? 0) + 1, lastTried + 1);
       lastTried = sequence;
       const key = `${prefix}${String(sequence).padStart(6, '0')}`;
-      const full: DecisionRecord = { ...record, id: key, sequence };
+
+      const priorLeaves: string[] = [];
+      let previousHash = GENESIS_HASH;
+      for (const prior of oldestFirst) {
+        const priorLeaf = prior.leafHash ?? computeDecisionLeafHash(prior, previousHash);
+        priorLeaves.push(priorLeaf);
+        previousHash = priorLeaf;
+      }
+
+      const candidate = { ...record, sequence, previousHash };
+      const leafHash = computeDecisionLeafHash(candidate, previousHash);
+      const merkleRoot = merkleTreeHash([...priorLeaves, leafHash]);
+      const full: DecisionRecord = { ...candidate, id: key, leafHash, merkleRoot };
       if (await this.store.setIfAbsent(key, full)) return full;
     }
     throw new Error('Could not record the decision because of concurrent updates. Please retry.');

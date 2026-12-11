@@ -121,6 +121,11 @@ export function toReadinessBrief(assessment: ReleaseAssessment, policy: ScoringP
   lines.push(
     `Risk ${assessment.score}/100 (${LEVEL_LABEL[assessment.riskLevel]}) · confidence ${assessment.confidence.score}% (${assessment.confidence.level}) · evidence coverage ${assessment.coverage.percent}% · assessed ${utc(assessment.assessedAt)}`,
   );
+  if (assessment.evidential.epistemicWidth > 0) {
+    lines.push(
+      `Sound risk interval: [${assessment.evidential.verifiedFloor}, ${assessment.evidential.plausibleCeiling}] (±${assessment.evidential.epistemicWidth} pts epistemic uncertainty from unverified or ageing sources)`,
+    );
+  }
   if (assessment.mode === 'demo') lines.push('', '_Demo workspace: synthetic data, not read from this site._');
   const waived = assessment.coverage.categories.filter((c) => c.waived).map((c) => EVIDENCE_LABELS[c.category]);
   if (waived.length > 0) lines.push('', `_Optional by policy, so these gaps do not lower coverage or confidence: ${waived.join(', ')}. These areas are unverified._`);

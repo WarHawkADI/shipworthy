@@ -12,12 +12,17 @@ import type { ScoringPolicy } from '../models/policy';
 import { digestOf } from '../utils/hash';
 import { sortStrings, uniq } from '../utils/text';
 import { computeConfidence, computeCoverage, computeFreshness } from './confidence';
+import { computeEvidentialBounds } from './evidential';
 import { componentNamesInScope, deriveFindings } from './findings';
+import { analyzeReleaseGraph } from './graph';
 import { normalizeContext } from './normalize';
 import { DEFAULT_POLICY, ENGINE_VERSION, riskLevelFor, severityRank } from './policy';
 import { determineReadiness } from './readiness';
 import { buildRecommendations } from './recommendations';
+import { computeOptimalRecourse, solveTargetRecourse } from './recourse';
 import { scoreFindings } from './scoring';
+import { computeGameTheoreticAttribution } from './shapley';
+import { buildReadinessCertificate, jcsSha256 } from './transparency';
 import { withRemediationPath } from './what-if';
 
 export interface AssessOptions {
@@ -132,15 +137,48 @@ export function assessRelease(context: ReleaseContext, options: AssessOptions = 
   const warnings = [...normalized.warnings];
   const entities = trimEntities(normalized, warnings);
   const evidenceConfigVersion = options.evidenceConfigVersion ?? 'default';
-  const inputDigest = digestOf({
+  const digestPayload = {
     policy: policy.version,
     evidenceConfigVersion,
     context: stripVolatile({ ...normalized, warnings: [] }),
+  };
+  const inputDigest = digestOf(digestPayload);
+  const evidenceSha256 = jcsSha256(digestPayload);
+  const scopeIssueKeys = sortStrings(uniq(normalized.issues.map((i) => i.key)));
+  const scopeComponentNames = sortStrings(uniq(componentNamesInScope(normalized.components, normalized.issues)));
+  const projInput = { findings, confidence, coverage, issueCount: normalized.issues.length };
+  const recommendations = withRemediationPath(buildRecommendations(findings, policy), projInput, policy);
+  const evidential = computeEvidentialBounds(findings, coverage, freshness, policy);
+  const attribution = computeGameTheoreticAttribution(findings, scopeIssueKeys, policy, evidenceSha256);
+  const graph = analyzeReleaseGraph(normalized, findings);
+  const recourse = computeOptimalRecourse(normalized, projInput, recommendations, readiness.status, policy, now);
+  const assessmentId = `${normalized.mode}-${normalized.release.id}-${now.getTime().toString(36)}-${inputDigest.slice(0, 8)}`;
+  const gatingFingerprints = findings.filter((f) => f.gating).map((f) => f.fingerprint);
+  const { certificate, certificateDigest } = buildReadinessCertificate({
+    assessment: {
+      assessmentId,
+      engineVersion: ENGINE_VERSION,
+      policyVersion: policy.version,
+      schemaVersion: ASSESSMENT_SCHEMA_VERSION,
+      mode: normalized.mode,
+      release: normalized.release,
+      assessedAt: now.toISOString(),
+      score,
+      readiness,
+      confidence,
+      coverage,
+      gatingFingerprints,
+    },
+    evidenceSha256,
+    policy,
+    evidential,
+    graph,
+    recourse,
   });
 
   return {
     schemaVersion: ASSESSMENT_SCHEMA_VERSION,
-    assessmentId: `${normalized.mode}-${normalized.release.id}-${now.getTime().toString(36)}-${inputDigest.slice(0, 8)}`,
+    assessmentId,
     engineVersion: ENGINE_VERSION,
     policyVersion: policy.version,
     evidenceConfigVersion,
@@ -153,10 +191,16 @@ export function assessRelease(context: ReleaseContext, options: AssessOptions = 
     confidence,
     coverage,
     freshness,
+    evidential,
+    attribution,
+    graph,
+    recourse,
+    certificate,
+    certificateDigest,
     findings,
-    gatingFingerprints: findings.filter((f) => f.gating).map((f) => f.fingerprint),
+    gatingFingerprints,
     breakdown,
-    recommendations: withRemediationPath(buildRecommendations(findings, policy), { findings, confidence, coverage, issueCount: normalized.issues.length }, policy),
+    recommendations,
     stats: computeStats(normalized, findings),
     entities,
     entityCounts: {
@@ -169,17 +213,18 @@ export function assessRelease(context: ReleaseContext, options: AssessOptions = 
       components: normalized.components.length,
       documents: normalized.documents.length,
     },
-    scopeIssueKeys: sortStrings(uniq(normalized.issues.map((i) => i.key))),
-    scopeComponentNames: sortStrings(uniq(componentNamesInScope(normalized.components, normalized.issues))),
+    scopeIssueKeys,
+    scopeComponentNames,
     warnings,
     inputDigest,
   };
 }
 
 /**
- * Re-evaluate time-dependent parts (freshness, confidence, readiness) of a
- * cached assessment. The score and findings are unchanged, but an old
- * assessment loses confidence and can no longer justify a Go.
+ * Re-evaluate time-dependent parts (freshness, confidence, readiness, evidential
+ * ceiling widening, recourse reachability, and VSA certificate) of a cached
+ * assessment. The score and findings are unchanged, but an old assessment loses
+ * confidence and widens its plausible risk ceiling.
  */
 export function refreshAssessment(
   assessment: ReleaseAssessment,
@@ -199,12 +244,34 @@ export function refreshAssessment(
     issueCount: assessment.stats.issueCount,
     policy,
   });
-  const recommendations = withRemediationPath(
-    assessment.recommendations,
-    { findings: assessment.findings, confidence, coverage, issueCount: assessment.stats.issueCount },
+  const projInput = {
+    findings: assessment.findings,
+    confidence,
+    coverage,
+    issueCount: assessment.stats.issueCount,
+  };
+  const recommendations = withRemediationPath(assessment.recommendations, projInput, policy);
+  const evidential = computeEvidentialBounds(assessment.findings, coverage, freshness, policy);
+  const recourse = {
+    ...assessment.recourse,
+    toGoWithConditions: solveTargetRecourse(projInput, recommendations, readiness.status, 'GO_WITH_CONDITIONS', policy),
+    toGo: solveTargetRecourse(projInput, recommendations, readiness.status, 'GO', policy),
+  };
+  const evidenceSha256 = assessment.certificate.subject[0]?.digest.sha256 ?? jcsSha256(assessment.inputDigest);
+  const { certificate, certificateDigest } = buildReadinessCertificate({
+    assessment: {
+      ...assessment,
+      coverage,
+      readiness,
+      confidence,
+    },
+    evidenceSha256,
     policy,
-  );
-  return { ...assessment, coverage, freshness, confidence, readiness, recommendations };
+    evidential,
+    graph: assessment.graph,
+    recourse,
+  });
+  return { ...assessment, coverage, freshness, confidence, readiness, recommendations, evidential, recourse, certificate, certificateDigest };
 }
 
 const CATEGORY_NOUN: Record<RiskCategory, [string, string]> = {
@@ -255,6 +322,7 @@ export function summarizeAssessment(a: ReleaseAssessment): AssessmentSummary {
     assessedAt: a.assessedAt,
     policyVersion: a.policyVersion,
     evidenceConfigVersion: a.evidenceConfigVersion,
+    certificateDigest: a.certificateDigest,
     mode: a.mode,
     score: a.score,
     riskLevel: a.riskLevel,

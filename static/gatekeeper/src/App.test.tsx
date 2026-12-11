@@ -130,6 +130,35 @@ describe('Shipworthy UI', () => {
     expect(within(trail).getByText('Emergency hotfix approved by the CTO.')).toBeInTheDocument();
     expect(within(trail).getByText(/Alex Release-Manager/)).toBeInTheDocument();
     expect(screen.getByText(/Recorded/)).toBeInTheDocument();
+    expect(within(trail).getByText(/RFC 9162 Merkle transparency log verified/)).toBeInTheDocument();
+    expect(within(trail).getByText('Merkle chained')).toBeInTheDocument();
+  });
+
+  it('shows graph intelligence, Pareto Fix-vs-Descope trade-offs, Owen-Shapley attribution and Subjective Logic bounds', async () => {
+    const user = await openDemoDashboard();
+    await user.click(screen.getByRole('button', { name: 'Investigate v2.4.0' }));
+    await screen.findByRole('heading', { name: /No-Go:/ });
+    expect(screen.getByText('[91–91]')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('tab', { name: 'Blast radius' }));
+    const graphCard = screen.getByRole('region', { name: 'Graph intelligence' });
+    expect(graphCard).toHaveTextContent(/Graph intelligence & socio-technical signals/);
+    expect(graphCard).toHaveTextContent(/DAG verified \(0 cycles\)/);
+    expect(graphCard).toHaveTextContent(/PLAT-88 → PAY-202/);
+
+    await user.click(screen.getByRole('tab', { name: /Remediation plan/ }));
+    const optimizer = screen.getByRole('region', { name: 'Optimal recourse and scope trade-offs' });
+    expect(optimizer).toHaveTextContent(/CXp minimal/);
+    expect(optimizer).toHaveTextContent(/Fix vs Descope Pareto frontier/);
+    expect(optimizer).toHaveTextContent('10/12');
+    await user.click(within(optimizer).getAllByRole('button', { name: 'Load into what-if' })[0]!);
+    expect(await screen.findByRole('region', { name: 'What-if result' })).toHaveTextContent(/Risk 91 → 23/);
+
+    await user.click(screen.getByRole('tab', { name: 'Score breakdown' }));
+    expect(screen.getByRole('region', { name: 'Sound evidential risk interval' })).toHaveTextContent(/CERTAIN BLOCK/);
+    const shapley = screen.getByRole('region', { name: 'Cooperative game-theoretic attribution' });
+    expect(shapley).toHaveTextContent(/Exact BigInt DP/);
+    expect(within(shapley).getByText('PAY-201')).toBeInTheDocument();
   });
 
   it('does not record a decision against evidence that changed while the form was open', async () => {

@@ -10,7 +10,9 @@ All tools run as the current user, so results respect that user's Jira, Confluen
 | `check_runbook_freshness` | Runbook coverage and staleness per component | `release` | `projectKey`, `component`, `dataSource` |
 | `get_issue_release_risk` | One work item's risk contribution and context | `issueKey` (or current work item) | `dataSource` |
 | `simulate_release_fixes` | Deterministic what-if: projected score and verdict if the listed fixes were done (records nothing) | `release`, `fixes` (comma-separated finding ids, work item keys, CVE ids or component names) | `projectKey`, `dataSource` |
-| `record_release_decision` | Append a Go/No-Go decision to the audit trail | `release`, `decision` (`GO`/`NO_GO`), `justification` (≥10 chars) | `projectKey`, `dataSource`, `expectedAssessmentId` |
+| `optimize_release_plan` | Exact Pareto actionable recourse (minimum effort/steps, CXp minimal) and Picard-closed Fix-vs-Descope trade-offs | `release` | `projectKey`, `dataSource` |
+| `verify_audit_trail` | Verify the RFC 9162 Merkle decision log and return C2SP checkpoint, proofs and SLSA VSA certificate | `release` | `projectKey`, `dataSource` |
+| `record_release_decision` | Append a Go/No-Go decision to the hash-chained Merkle audit trail | `release`, `decision` (`GO`/`NO_GO`), `justification` (≥10 chars) | `projectKey`, `dataSource`, `expectedAssessmentId`, `expectedCertificateDigest` |
 
 `release` accepts a version name (`v2.4.0` or `2.4.0`) or a numeric Jira version id.
 

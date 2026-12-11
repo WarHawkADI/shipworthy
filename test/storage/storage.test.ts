@@ -4,6 +4,7 @@ import { AssessmentRepository, fitForStorage } from '../../src/storage/assessmen
 import { DecisionRepository } from '../../src/storage/decisions';
 import { DemoStateRepository } from '../../src/storage/demo-state';
 import { buildKey, keySegment, MemoryKeyValueStore, type KeyValueStore } from '../../src/storage/kv';
+import { verifyAuditTrail } from '../../src/core/transparency';
 import type { DecisionRecord } from '../../src/models/decision';
 import { blocker, healthyContext, issue, NOW, pullRequest } from '../fixtures/context';
 
@@ -81,6 +82,25 @@ describe('decision audit trail', () => {
     const all = await repo.list('live', 'REL', '10001');
     expect(all.map((d) => d.decision)).toEqual(['GO', 'NO_GO']);
     expect(all[1]?.justification).toBe('Blocked by OPS-1, re-check tomorrow.');
+  });
+
+  it('chains new decisions onto ones recorded before the transparency log existed', async () => {
+    // A decision exactly as the previous app version stored it: no previousHash, leafHash or merkleRoot.
+    const store = new MemoryKeyValueStore();
+    const prefix = `${buildKey('decision', 'live', 'REL', '10001')}:`;
+    const legacy: DecisionRecord = { ...decision({ decision: 'NO_GO', justification: 'Recorded by the earlier version.' }), id: `${prefix}000001`, sequence: 1 };
+    expect(await store.setIfAbsent(`${prefix}000001`, legacy)).toBe(true);
+
+    const repo = new DecisionRepository(store);
+    const next = await repo.append(decision({ decision: 'GO' }));
+    expect(next.sequence).toBe(2);
+    const trail = await repo.list('live', 'REL', '10001');
+    const verified = verifyAuditTrail(trail);
+    expect(verified).toMatchObject({ valid: true, checkedCount: 2, legacyUnchainedCount: 1, violations: [] });
+
+    // Rewriting the legacy entry afterwards is still detected, because the new entry chains to its content.
+    const tampered = trail.map((r) => (r.sequence === 1 ? { ...r, justification: 'Quietly edited later.' } : r));
+    expect(verifyAuditTrail(tampered).valid).toBe(false);
   });
 
   it('retries with the next sequence when another writer claimed the key first', async () => {

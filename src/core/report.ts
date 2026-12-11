@@ -42,10 +42,13 @@ export interface AgentAssessmentPayload {
   verdict: { status: string; label: string; headline: string; reasons: string[] };
   riskScore: number;
   riskLevel: string;
+  riskInterval: { verifiedFloor: number; plausibleCeiling: number; epistemicWidth: number; dominance: string };
+  subjectiveOpinion: { beliefUnsafe: number; disbeliefSafe: number; uncertainty: number };
   confidencePercent: number;
   evidenceCoveragePercent: number;
   assessedAt: string;
   assessmentId: string;
+  certificateDigest: string;
   engineVersion: string;
   policyVersion: string;
   blockers: Array<{ id: string; title: string; severity: string; points: number; affected: string[]; nextStep: string }>;
@@ -75,6 +78,11 @@ export interface AgentAssessmentPayload {
     projectedAfter?: { riskScore: number; riskLevel: string; verdict: string; remainingBlockers: number };
   }>;
   pathToGo: { stepsToGoWithConditions: number | null; stepsToGo: number | null; note: string };
+  optimalRecourse: {
+    toGoWithConditions: { reachable: boolean; plans: Array<{ label: string; steps: number; totalEffort: number; actions: string[]; irredundant: boolean }> };
+    toGo: { reachable: boolean; plans: Array<{ label: string; steps: number; totalEffort: number; actions: string[]; irredundant: boolean }> };
+    scopeTradeoffs: Array<{ label: string; descopedIssues: string[]; remainingFixSteps: number; remainingFixEffort: number; remainingStatus: string }>;
+  };
   evidence: Array<{
     category: string;
     state: string;
@@ -87,7 +95,7 @@ export interface AgentAssessmentPayload {
     notCountedByPolicy?: true;
   }>;
   impactedComponents: Array<{ name: string; health: string; owner?: string }>;
-  scoreBreakdown: Array<{ category: string; points: number; cap: number; capApplied: boolean; findings: number }>;
+  scoreBreakdown: Array<{ category: string; points: number; owenShapley: number; cap: number; capApplied: boolean; findings: number }>;
   latestDecision?: { decision: string; decidedAt: string; by?: string; justification: string; overridesRecommendation: boolean };
   changeSinceLastAssessment?: string[];
   warnings: string[];
@@ -123,10 +131,18 @@ export function toAgentPayload(
     },
     riskScore: assessment.score,
     riskLevel: assessment.riskLevel,
+    riskInterval: {
+      verifiedFloor: assessment.evidential.verifiedFloor,
+      plausibleCeiling: assessment.evidential.plausibleCeiling,
+      epistemicWidth: assessment.evidential.epistemicWidth,
+      dominance: assessment.evidential.dominance,
+    },
+    subjectiveOpinion: assessment.evidential.opinion,
     confidencePercent: assessment.confidence.score,
     evidenceCoveragePercent: assessment.coverage.percent,
     assessedAt: assessment.assessedAt,
     assessmentId: assessment.assessmentId,
+    certificateDigest: assessment.certificateDigest,
     engineVersion: assessment.engineVersion,
     policyVersion: assessment.policyVersion,
     blockers: assessment.findings
@@ -167,6 +183,35 @@ export function toAgentPayload(
       stepsToGo: path.stepsToGo,
       note: pathNote(assessment, path, listed),
     },
+    optimalRecourse: {
+      toGoWithConditions: {
+        reachable: assessment.recourse.toGoWithConditions.reachable,
+        plans: assessment.recourse.toGoWithConditions.paretoPlans.map((p) => ({
+          label: p.label,
+          steps: p.steps,
+          totalEffort: p.totalEffort,
+          actions: p.actionTitles,
+          irredundant: p.irredundant,
+        })),
+      },
+      toGo: {
+        reachable: assessment.recourse.toGo.reachable,
+        plans: assessment.recourse.toGo.paretoPlans.map((p) => ({
+          label: p.label,
+          steps: p.steps,
+          totalEffort: p.totalEffort,
+          actions: p.actionTitles,
+          irredundant: p.irredundant,
+        })),
+      },
+      scopeTradeoffs: assessment.recourse.scopeTradeoffs.map((s) => ({
+        label: s.label,
+        descopedIssues: s.descopedIssues,
+        remainingFixSteps: s.remainingFixSteps,
+        remainingFixEffort: s.remainingFixEffort,
+        remainingStatus: STATUS_LABEL[s.remainingStatus],
+      })),
+    },
     evidence: assessment.coverage.categories.map((c) => ({
       category: EVIDENCE_LABELS[c.category],
       state: c.state,
@@ -179,7 +224,14 @@ export function toAgentPayload(
     impactedComponents: assessment.entities.components.map((c) => ({ name: c.name, health: c.health, owner: c.ownerName })),
     scoreBreakdown: assessment.breakdown.categories
       .filter((c) => c.findingCount > 0)
-      .map((c) => ({ category: c.label, points: c.cappedPoints, cap: c.cap, capApplied: c.capApplied, findings: c.findingCount })),
+      .map((c) => ({
+        category: c.label,
+        points: c.cappedPoints,
+        owenShapley: assessment.attribution.categoryShapley[c.category] ?? c.cappedPoints,
+        cap: c.cap,
+        capApplied: c.capApplied,
+        findings: c.findingCount,
+      })),
     latestDecision: latest
       ? {
           decision: latest.decision,

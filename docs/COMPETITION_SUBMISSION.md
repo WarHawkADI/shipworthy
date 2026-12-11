@@ -32,10 +32,10 @@ It can say “No-Go,” “projected Go with conditions,” and “needs investi
 
 | Judging criterion | What judges can verify in the demo |
 |---|---|
-| Technological implementation | One pure engine across Jira, Rovo and MCP; Forge-only architecture; Teamwork Graph and Confluence adapters; immutable, concurrent-safe cache; 247 automated tests |
-| Design | Evidence-first dashboard, explainable findings, issue-level attribution, interactive blast-radius map plus semantic text view, conditional Path to Go, accessible states |
-| Potential impact | Replaces stale meeting checklists with the connected evidence teams already produce and creates an append-only accountability trail |
-| Innovation | Counterfactual remediation with capped scoring, a visible uncertainty boundary, policy/evidence version checks, and decisions bound to the exact reviewed assessment |
+| Technological implementation | One pure engine across Jira, Rovo and MCP; Forge-only architecture; Teamwork Graph and Confluence adapters; immutable, concurrent-safe cache; exact `BigInt`-DP Owen-Shapley, Tarjan SCC, leaky Noisy-OR `[L, U]` bounds, monotone Pareto recourse, RFC 9162 Merkle log + SLSA VSA certificates; 277 automated tests |
+| Design | Evidence-first dashboard, sound `[R_min, R_max]` interval & Subjective Logic bar, explainable findings, interactive blast-radius map + semantic text view + graph intelligence, Fix-vs-Descope Pareto frontier, accessible states |
+| Potential impact | Replaces stale meeting checklists with connected engineering evidence, quantifies exact minimum-effort Fix-vs-Descope paths to ship safely, and produces offline-verifiable audit proofs |
+| Innovation | Exact Owen-Shapley attribution under caps/clamping, one-sided Subjective Logic epistemic bounds, Picard-closed release descoping, and RFC 9162 Merkle-verified decisions bound to SLSA VSA digests |
 | Presentation | One reproducible synthetic workspace, 5-minute engineer → release-manager narrative, identical Rovo/MCP answers, and B-roll-friendly local preview |
 
 ## Devpost: About the project
@@ -221,8 +221,8 @@ Claude Code (Anthropic's Claude) as a coding assistant for implementation, tests
 
 ## Bonus write-ups
 
-**Best Agents (Rovo):** `rovo:agent` *Shipworthy*, with seven deterministic actions and the reusable `rovo:skill` `release-readiness-audit` (SKILL.md and reference files: scoring model, answer templates, tools). The agent is instructed never to compute scores, to treat missing evidence as unverified, to label demo data, and to confirm before recording decisions. It answers "what if" and "how do we get to Go" questions with engine projections (`simulate_release_fixes`, `pathToGo`) instead of LLM guesses.
+**Best Agents (Rovo):** `rovo:agent` *Shipworthy*, with nine deterministic actions and the reusable `rovo:skill` `release-readiness-audit` (SKILL.md and reference files: scoring model, answer templates, tools). The agent never computes scores or plans by hand: it calls `simulate_release_fixes` for what-if arithmetic, `optimize_release_plan` for exact Pareto recourse and Picard-closed Fix-vs-Descope trade-offs, `verify_audit_trail` for RFC 9162 Merkle proofs and SLSA VSA certificates, and binds `record_release_decision` to the reviewed `expectedCertificateDigest`.
 
-**Best app with Atlassian MCP:** The `rovo:mcp` module exposes `analyze_release_blast_radius`, `get_release_readiness_report`, `simulate_release_fixes`, `check_runbook_freshness`, `record_release_decision`, `list_releases` and `get_issue_release_risk`. These are the same handlers as Rovo and run with the caller's permissions (`asUser`, no `asApp` fallback). Setup for Claude Code and Cursor is in JUDGE_SETUP.md.
+**Best app with Atlassian MCP:** The `rovo:mcp` module exposes all nine tools (`analyze_release_blast_radius`, `get_release_readiness_report`, `simulate_release_fixes`, `optimize_release_plan`, `verify_audit_trail`, `check_runbook_freshness`, `record_release_decision`, `list_releases`, `get_issue_release_risk`), including pull-based cryptographic audit witnessing (`verify_audit_trail`) without violating Forge's zero-egress requirement. These are the same handlers as Rovo and run with the caller's permissions (`asUser`, no `asApp` fallback). Setup for Claude Code and Cursor is in JUDGE_SETUP.md.
 
 **Best Teamwork Graph integration:** The app consumes the Teamwork Graph API to discover pull requests, deployments, vulnerabilities and builds linked to every work item in a release. It uses curated queries plus persisted Cypher, granular scopes, error-in-200 handling, pagination, partial-result reporting, provenance on every evidence item, and an evidence-coverage model so graph gaps lower confidence instead of hiding risk.

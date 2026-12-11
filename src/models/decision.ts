@@ -31,4 +31,12 @@ export interface DecisionRecord {
   assessment: AssessmentSummary;
   /** True when the decision contradicts the engine recommendation (e.g. GO on NO_GO). */
   overridesRecommendation: boolean;
+  /** Cryptographic SHA-256 digest of the in-toto/SLSA VSA readiness certificate this decision binds to. */
+  certificateDigest?: string;
+  /** Hash of the preceding decision leaf (64 zeros for sequence #1). */
+  previousHash?: string;
+  /** RFC 9162 leaf hash SHA-256(0x00 || JCS(decisionPayload)). */
+  leafHash?: string;
+  /** RFC 9162 Merkle tree root over decision entries 1..sequence at commit time. */
+  merkleRoot?: string;
 }

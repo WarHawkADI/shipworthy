@@ -5,6 +5,7 @@ import {
   asPayload,
   parseAssessmentId,
   parseBoolean,
+  parseCertificateDigest,
   parseDecision,
   parseIssueKey,
   parseMode,
@@ -110,8 +111,15 @@ export function createResolverHandlers(factory: ServiceFactory): Record<string, 
           justification: typeof p.justification === 'string' ? p.justification : '',
           channel: 'jira-ui',
           expectedAssessmentId: parseAssessmentId(p.expectedAssessmentId),
+          expectedCertificateDigest: parseCertificateDigest(p.expectedCertificateDigest),
         });
       }, 'recordDecision'),
+
+    verifyAudit: (payload, context) =>
+      toResult(async () => {
+        const { p, service, mode, projectKey } = setup(payload, context);
+        return service.verifyAudit(mode, projectKey, parseReleaseId(p.releaseId, mode));
+      }, 'verifyAudit'),
 
     applyDemoPatch: (payload, context) =>
       toResult(async () => {

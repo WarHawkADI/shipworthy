@@ -4,9 +4,10 @@ import { ClockIcon, InfoIcon } from '../../components/Icons';
 import { Meter, ScoreGauge, Sparkline, VerdictBadge } from '../../components/Visuals';
 
 export function AssessmentHero({ assessment, history, compact = false }: { assessment: ReleaseAssessment; history: AssessmentSummary[]; compact?: boolean }) {
-  const { readiness, confidence, coverage, freshness } = assessment;
+  const { readiness, confidence, coverage, freshness, evidential } = assessment;
   const trend = history.map((h) => h.score);
   const coverageTone = coverage.percent >= 80 ? 'success' : coverage.percent >= 60 ? 'warning' : 'danger';
+  const intervalTone = evidential.epistemicWidth === 0 ? 'success' : evidential.epistemicWidth <= 20 ? 'warning' : 'danger';
   return (
     <section className="rg-card" aria-label="Assessment summary">
       <div className="rg-hero">
@@ -53,6 +54,19 @@ export function AssessmentHero({ assessment, history, compact = false }: { asses
           <div className="rg-metric__value" title={formatDateTime(freshness.evidenceCollectedAt)}>
             {relativeTime(freshness.evidenceCollectedAt)}{' '}
             <span className={`rg-lozenge rg-lozenge--${freshness.status === 'fresh' ? 'success' : freshness.status === 'aging' ? 'warning' : 'danger'}`}>{freshness.status}</span>
+          </div>
+        </div>
+        <div>
+          <div className="rg-metric__label" title={evidential.summary}>
+            Sound risk interval <InfoIcon size={12} />
+          </div>
+          <div className="rg-metric__value rg-row" style={{ gap: 6 }}>
+            <span className="rg-strong">
+              [{evidential.verifiedFloor}–{evidential.plausibleCeiling}]
+            </span>
+            <span className={`rg-lozenge rg-lozenge--${intervalTone}`}>
+              {evidential.epistemicWidth === 0 ? '0 gap' : `±${evidential.epistemicWidth} gap`}
+            </span>
           </div>
         </div>
         {!compact ? (

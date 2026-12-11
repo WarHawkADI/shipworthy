@@ -156,6 +156,12 @@ modules:
           description: Assessment id just reviewed by the caller. If the evidence changes,
             the decision is rejected so the user can review the newer
             assessment.
+        expectedCertificateDigest:
+          title: Expected certificate digest
+          type: string
+          required: false
+          description: Optional 64-character SHA-256 digest of the readiness certificate
+            the caller reviewed. The decision is rejected if the certificate changed.
         projectKey:
           title: Project key
           type: string
@@ -223,6 +229,60 @@ modules:
           required: false
           description: '"live" (default) for this site, or "demo" for the synthetic
             Payments Platform demo workspace.'
+    - key: optimize_release_plan
+      name: Optimize release plan
+      function: optimize-plan-fn
+      actionVerb: GET
+      description: >-
+        Find the fastest way to ship a release: exact minimum-effort and
+        minimum-step fix plans that reach Go with conditions or Go, plus
+        trade-offs between fixing work and moving it out of the release.
+        Records nothing.
+      inputs:
+        release:
+          title: Release
+          type: string
+          required: true
+          description: Release name (for example v2.4.0) or Jira version id.
+        projectKey:
+          title: Project key
+          type: string
+          required: false
+          description: Jira project key. Defaults to the current project. Not needed for
+            the demo workspace.
+        dataSource:
+          title: Data source
+          type: string
+          required: false
+          description: '"live" (default) for this site, or "demo" for the synthetic
+            Payments Platform demo workspace.'
+    - key: verify_audit_trail
+      name: Verify decision audit trail
+      function: verify-audit-fn
+      actionVerb: GET
+      description: >-
+        Check that a release's Go/No-Go decision history is complete and
+        unaltered: verifies its RFC 9162 Merkle log and returns the log
+        checkpoint, inclusion and consistency proofs, and the readiness
+        certificate.
+      inputs:
+        release:
+          title: Release
+          type: string
+          required: true
+          description: Release name (for example v2.4.0) or Jira version id.
+        projectKey:
+          title: Project key
+          type: string
+          required: false
+          description: Jira project key. Defaults to the current project. Not needed for
+            the demo workspace.
+        dataSource:
+          title: Data source
+          type: string
+          required: false
+          description: '"live" (default) for this site, or "demo" for the synthetic
+            Payments Platform demo workspace.'
 
   rovo:agent:
     - key: shipworthy-agent
@@ -251,6 +311,8 @@ modules:
         - record_release_decision
         - get_issue_release_risk
         - simulate_release_fixes
+        - optimize_release_plan
+        - verify_audit_trail
       skills:
         - release-readiness-audit
 
@@ -267,6 +329,8 @@ modules:
           - record_release_decision
           - get_issue_release_risk
           - simulate_release_fixes
+          - optimize_release_plan
+          - verify_audit_trail
 
   rovo:mcp:
     - key: shipworthy-mcp
@@ -279,6 +343,8 @@ modules:
         - list_releases
         - get_issue_release_risk
         - simulate_release_fixes
+        - optimize_release_plan
+        - verify_audit_trail
 
   function:
     - key: resolver
@@ -297,6 +363,10 @@ modules:
       handler: index.getIssueReleaseRisk
     - key: simulate-fixes-fn
       handler: index.simulateReleaseFixes
+    - key: optimize-plan-fn
+      handler: index.optimizeReleasePlan
+    - key: verify-audit-fn
+      handler: index.verifyAuditTrailAction
 
 resources:
   - key: gatekeeper-ui

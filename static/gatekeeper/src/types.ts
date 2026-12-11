@@ -5,15 +5,27 @@
 export type {
   ApiResult,
   AssessmentResponse,
+  AuditTrailVerificationResponse,
   BootstrapResponse,
   Capabilities,
   DecisionDigest,
   DemoStateResponse,
   IssueRiskResponse,
+  OptimizePlanResponse,
   PublicSettings,
   ReleaseListItem,
   ReleaseListResponse,
 } from '../../../src/service/contracts';
+export type {
+  AuditVerification,
+  EvidentialBounds,
+  GameTheoreticAttribution,
+  GraphBlastAnalysis,
+  OptimalRecourse,
+  ReadinessCertificate,
+  RecoursePlan,
+  ScopeTradeoffPlan,
+} from '../../../src/models/analytics';
 export type { DemoPatchInfo } from '../../../src/service/demo-catalog';
 export type {
   AssessmentDelta,

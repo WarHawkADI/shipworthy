@@ -26,6 +26,7 @@ export interface LiveProviderOptions {
 }
 
 const MAX_BLOCKER_LOOKUP = 50;
+const MAX_DEPENDENCY_HOPS = 3;
 
 function errorMessage(error: unknown): string {
   if (isConsentError(error)) return 'Access needs your consent. Open Shipworthy in Jira and allow access, then retry.';
@@ -111,24 +112,48 @@ export class LiveContextProvider implements ContextProvider {
     }
     const issues: IssueEvidence[] = jiraIssues.map((i) => toIssueEvidence(i, issueProv, this.options.siteUrl));
 
-    // 2. Blocking dependencies, enriched with the blocker's assignee where visible.
+    // 2. Multi-hop blocking dependencies (up to 3 hops), enriched with blocker assignees where visible.
     let dependencies: DependencyEvidence[] = [];
     if (issuesOk) {
       const assignees = new Map<string, string | undefined>(issues.map((i) => [i.key, i.assigneeName]));
       const linkProv = this.provenance('Jira issue links (issuelinks field)');
+      const transitiveProv = this.provenance('Jira issue links (multi-hop transitive traversal)');
       dependencies = jiraIssues.flatMap((i) => extractDependencies(i, linkProv, this.options.siteUrl, assignees));
-      const externalOpen = sortStrings(
-        uniq(dependencies.filter((d) => d.blockerStatusCategory !== 'done' && !assignees.has(d.blockerKey)).map((d) => d.blockerKey)),
+      const seenKeys = new Set<string>(issues.map((i) => i.key));
+      const seenEdges = new Set<string>(dependencies.map((d) => `${d.blockerKey}->${d.blockedKey}:${d.kind}`));
+
+      let frontier = sortStrings(
+        uniq(dependencies.filter((d) => d.blockerStatusCategory !== 'done' && !seenKeys.has(d.blockerKey)).map((d) => d.blockerKey)),
       ).filter((k) => ISSUE_KEY_PATTERN.test(k));
-      if (externalOpen.length > 0) {
+
+      for (let hop = 1; hop < MAX_DEPENDENCY_HOPS && frontier.length > 0; hop++) {
+        const batch = frontier.slice(0, MAX_BLOCKER_LOOKUP);
+        batch.forEach((k) => seenKeys.add(k));
         try {
-          const lookup = await this.jira.searchIssues(`key in (${externalOpen.slice(0, MAX_BLOCKER_LOOKUP).join(',')})`, MAX_BLOCKER_LOOKUP);
-          for (const b of lookup.issues) assignees.set(b.key, b.fields.assignee?.displayName ?? undefined);
-          dependencies = dependencies.map((d) => ({ ...d, blockerAssigneeName: d.blockerAssigneeName ?? assignees.get(d.blockerKey) }));
+          const lookup = await this.jira.searchIssues(`key in (${batch.join(',')})`, MAX_BLOCKER_LOOKUP);
+          const nextFrontier: string[] = [];
+          for (const b of lookup.issues) {
+            assignees.set(b.key, b.fields.assignee?.displayName ?? undefined);
+            const upstream = extractDependencies(b, transitiveProv, this.options.siteUrl, assignees);
+            for (const dep of upstream) {
+              const edgeId = `${dep.blockerKey}->${dep.blockedKey}:${dep.kind}`;
+              if (!seenEdges.has(edgeId)) {
+                seenEdges.add(edgeId);
+                dependencies.push(dep);
+              }
+              if (dep.blockerStatusCategory !== 'done' && !seenKeys.has(dep.blockerKey) && ISSUE_KEY_PATTERN.test(dep.blockerKey)) {
+                nextFrontier.push(dep.blockerKey);
+              }
+            }
+          }
+          frontier = sortStrings(uniq(nextFrontier));
+          if (lookup.truncated) break;
         } catch (error) {
-          warnings.push(`Could not read assignees of blocking issues: ${errorMessage(error)}`);
+          warnings.push(`Could not read assignees or upstream links of blocking issues: ${errorMessage(error)}`);
+          break;
         }
       }
+      dependencies = dependencies.map((d) => ({ ...d, blockerAssigneeName: d.blockerAssigneeName ?? assignees.get(d.blockerKey) }));
       coverage.push({
         category: 'dependencies',
         state: dependencies.length > 0 ? 'complete' : 'empty',

@@ -32,3 +32,5 @@ export const checkRunbookFreshness = bind('check_runbook_freshness');
 export const recordReleaseDecision = bind('record_release_decision');
 export const getIssueReleaseRisk = bind('get_issue_release_risk');
 export const simulateReleaseFixes = bind('simulate_release_fixes');
+export const optimizeReleasePlan = bind('optimize_release_plan');
+export const verifyAuditTrailAction = bind('verify_audit_trail');

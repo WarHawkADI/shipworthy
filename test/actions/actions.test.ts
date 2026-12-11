@@ -142,4 +142,54 @@ describe('agent actions', () => {
     expect(risk.ok).toBe(true);
     expect((risk.issue as { key: string }).key).toBe('PAY-201');
   });
+
+  it('optimize_release_plan returns exact Pareto recourse and Picard-closed Fix-vs-Descope trade-offs', async () => {
+    const { actions } = setup();
+    const result = await actions.optimize_release_plan!({ release: 'v2.4.0', dataSource: 'demo' }, ctx);
+    expect(result.ok).toBe(true);
+    expect((result.toGoWithConditions as { reachable: boolean; paretoPlans: Array<{ steps: number; irredundant: boolean }> })).toMatchObject({
+      reachable: true,
+      paretoPlans: [expect.objectContaining({ steps: 3, irredundant: true })],
+    });
+    const tradeoffs = result.scopeTradeoffs as Array<{ descopedIssues: string[]; remainingFixSteps: number }>;
+    expect(tradeoffs.some((t) => t.descopedIssues.includes('PAY-201') && t.descopedIssues.includes('PAY-202') && t.remainingFixSteps === 1)).toBe(true);
+  });
+
+  it('verify_audit_trail returns SLSA VSA certificate, RFC 9162 Merkle root, inclusion/consistency proofs, and rejects stale certificate digests', async () => {
+    const { actions } = setup();
+    const report = await actions.get_release_readiness_report!({ release: 'v2.4.0', dataSource: 'demo' }, ctx);
+    const certDigest = report.certificateDigest as string;
+    expect(certDigest).toMatch(/^[0-9a-f]{64}$/);
+
+    // Record two decisions bound to the exact certificate digest
+    const d1 = await actions.record_release_decision!(
+      { release: 'v2.4.0', dataSource: 'demo', decision: 'NO_GO', justification: 'Holding for critical CVE patch.', expectedCertificateDigest: certDigest },
+      ctx,
+    );
+    expect(d1.ok).toBe(true);
+    const d2 = await actions.record_release_decision!(
+      { release: 'v2.4.0', dataSource: 'demo', decision: 'NO_GO', justification: 'Confirmed hold after triage.', expectedCertificateDigest: certDigest },
+      ctx,
+    );
+    expect(d2.ok).toBe(true);
+
+    // A wrong/stale certificate digest is rejected with CONFLICT (Janus defense).
+    const wrong = await actions.record_release_decision!(
+      { release: 'v2.4.0', dataSource: 'demo', decision: 'GO', justification: 'Attempt with stale digest.', expectedCertificateDigest: '0'.repeat(64) },
+      ctx,
+    );
+    expect(wrong.ok).toBe(false);
+    expect((wrong.error as { code: string }).code).toBe('CONFLICT');
+
+    const audit = await actions.verify_audit_trail!({ release: 'v2.4.0', dataSource: 'demo' }, ctx);
+    expect(audit.ok).toBe(true);
+    expect((audit.verification as { valid: boolean; checkedCount: number })).toMatchObject({ valid: true, checkedCount: 2 });
+    expect((audit.latestInclusionProof as { verified: boolean; treeSize: number })).toMatchObject({ verified: true, treeSize: 2 });
+    expect((audit.latestConsistencyProof as { verified: boolean; firstSize: number; secondSize: number })).toMatchObject({
+      verified: true,
+      firstSize: 1,
+      secondSize: 2,
+    });
+    expect(audit.certificateDigest).toBe(certDigest);
+  });
 });

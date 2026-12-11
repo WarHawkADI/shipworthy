@@ -5,3 +5,4 @@ export { DEFAULT_POLICY, OPTIONAL_EVIDENCE_CATEGORIES } from '../../../../src/co
 export { computePathToGo, projectionInput, projectOutcome, type PathToGo } from '../../../../src/core/what-if';
 export { attributeIssueRisk } from '../../../../src/core/issue-risk';
 export { toReadinessBrief } from '../../../../src/core/brief';
+export { verifyAuditTrail } from '../../../../src/core/transparency';

@@ -6,8 +6,8 @@
 | 2. Platform proof | Manifest validated offline with `@forge/manifest`; backend bundled with the Forge CLI bundler; live deploy pending credentials | ⚠️ Offline proof done; live deploy pending |
 | 3. Core engine | Models, policy, normalisation, findings, scoring, confidence, readiness, recommendations, deltas, issue attribution | ✅ Done, unit tested |
 | 4. Product UI | Dashboard, release detail (findings, remediation, evidence, breakdown, decisions), issue panel, how-it-works, settings | ✅ Done, UI tested, browser-verified in preview |
-| 5. AI integrations | 6 shared actions, Rovo agent, Rovo skill, `rovo:mcp` | ✅ Implemented and validated; live test pending Rovo site |
-| 6. Seed & test | Demo workspace with v2.4.0 (No-Go) and v2.5.0 (Go), 8 reversible remediation steps; 247 tests | ✅ Done |
+| 5. AI integrations | 9 shared deterministic actions (incl. `optimize_release_plan`, `verify_audit_trail`), Rovo agent, Rovo skill, `rovo:mcp` | ✅ Deployed to production; Rovo and MCP live checks pending |
+| 6. Seed & test | Demo workspace with v2.4.0 (No-Go) and v2.5.0 (Go), 8 reversible remediation steps; 277 tests (incl. brute-force math and offline certificate checks) | ✅ Done |
 | 7. Polish & submission | Docs, demo script, Devpost copy | ✅ Drafted; video and installation link pending deploy |
 
 ## Remaining steps (owner action required)

@@ -101,6 +101,14 @@ Jira and agent callers can bind a decision to the assessment just reviewed by se
 * Node 22 runtime (`nodejs22.x`, arm64). Forge CLI 16 refuses to start on Node older than 22.23.4 (or 24.22.1); `npm run preflight` checks this and the other deploy prerequisites.
 * Vitest 5 (backend in Node, UI in jsdom), ESLint 10.
 
+## TD-14 Five formal research layers on top of the deterministic core
+**Decision:** Keep the existing 0–100 capped-additive score and readiness rules intact (so scores stay transparent and backwards-compatible), and attach five verified formal analyses to every `ReleaseAssessment`:
+1. **Evidential bounds (`src/core/evidential.ts`)**: one-sided `[R_min, R_max]` interval + Subjective Logic `(b, d, u)`. Avoids Dempster's normalization rule, which can erode a confirmed blocker when unrelated checks pass.
+2. **Exact Owen-Shapley attribution (`src/core/shapley.ts`)**: multiplicity-compressed `BigInt` DP with categories as a priori unions (categories as accountable units, exact quotient property), plus exact/seeded work-item Shapley. Canonical finding deduplication precedes attribution to prevent split-manipulation.
+3. **Multi-hop graph intelligence (`src/core/graph.ts`)**: Tarjan SCC cycle detection (emits a gating `circular_dependency` finding), up to 3-hop Jira dependency traversal, leaky Noisy-OR `[L, U]` cascade bounds (labelled as ordinal policy priors), structural chokepoints, Hassan change dispersion, Avelino release bus factor, and diagnostic-only cross-team flags (per Mauerer et al. TSE 2022).
+4. **Exact Pareto recourse & Picard descoping (`src/core/recourse.ts`)**: monotone DP with CXp irredundancy checks, ICLR 2024 preclusion certificates when evidence gaps block Go, and Picard-closed Fix-vs-Descope trade-offs that preserve component-wide CVEs whenever remaining work still touches that component.
+5. **RFC 9162 Merkle transparency & SLSA VSA (`src/core/transparency.ts`)**: RFC 8785 JCS + portable FIPS 180-4 SHA-256 certificates, hash-chained Merkle decision logs, C2SP checkpoints, `expectedCertificateDigest` binding on `record_release_decision`, and pull-based verification via `verify_audit_trail` + `scripts/verify-certificate.mjs` (zero egress).
+
 ## TD-13 Cross-product compatibility for Confluence
 **Decision:** `app.compatibility: jira required, confluence optional`.
 **Why:** Documented way for a Jira app to call Confluence APIs. Trade-off: multi-app apps can only be listed on Marketplace as paid apps.

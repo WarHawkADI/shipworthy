@@ -79,6 +79,7 @@ const STORAGE_STEPS: readonly StorageStep[] = [
   { entities: 25 },
   { entities: 10 },
   { entities: 10, compactFindingsFrom: 40, recommendations: 20 },
+  { entities: 5, compactFindingsFrom: 40, recommendations: 10 },
 ];
 
 const keepsEntity = (type: AffectedEntity['type']): boolean => type === 'component' || type === 'document' || type === 'release';
@@ -110,8 +111,62 @@ function applyStep(assessment: ReleaseAssessment, step: StorageStep): ReleaseAss
   const e = assessment.entities;
   const take = <T>(list: T[]): T[] => list.slice(0, step.entities);
   const from = step.compactFindingsFrom;
+  const keepOwen = from !== undefined ? Math.min(10, step.entities * 2) : step.entities;
+  const findingOwenEntries = Object.fromEntries(
+    assessment.findings.slice(0, keepOwen).map((f) => [f.fingerprint, assessment.attribution.findingOwen[f.fingerprint] ?? 0]),
+  );
+  const compactAttribution = {
+    ...assessment.attribution,
+    findingOwen: findingOwenEntries,
+    saturationDivergences: from !== undefined ? assessment.attribution.saturationDivergences.slice(0, 4) : assessment.attribution.saturationDivergences,
+    issueAttribution: {
+      ...assessment.attribution.issueAttribution,
+      values: assessment.attribution.issueAttribution.values.slice(0, Math.min(12, step.entities * 2)),
+    },
+  };
+  const compactGraph =
+    from === undefined
+      ? assessment.graph
+      : {
+          ...assessment.graph,
+          cascadeRisk: {
+            ...assessment.graph.cascadeRisk,
+            topPaths: assessment.graph.cascadeRisk.topPaths.slice(0, 3),
+            hazardShares: assessment.graph.cascadeRisk.hazardShares.slice(0, 3),
+          },
+          chokepoints: assessment.graph.chokepoints.slice(0, 4),
+          coordinationFlags: assessment.graph.coordinationFlags.slice(0, 3),
+        };
+  const compactRecourse =
+    from === undefined
+      ? assessment.recourse
+      : {
+          ...assessment.recourse,
+          toGoWithConditions: {
+            ...assessment.recourse.toGoWithConditions,
+            paretoPlans: assessment.recourse.toGoWithConditions.paretoPlans.slice(0, 1).map((p) => ({
+              ...p,
+              actionIds: p.actionIds.slice(0, 5),
+              actionTitles: p.actionTitles.slice(0, 5),
+              findingFingerprints: p.findingFingerprints.slice(0, 5),
+            })),
+          },
+          toGo: {
+            ...assessment.recourse.toGo,
+            paretoPlans: assessment.recourse.toGo.paretoPlans.slice(0, 1).map((p) => ({
+              ...p,
+              actionIds: p.actionIds.slice(0, 5),
+              actionTitles: p.actionTitles.slice(0, 5),
+              findingFingerprints: p.findingFingerprints.slice(0, 5),
+            })),
+          },
+          scopeTradeoffs: assessment.recourse.scopeTradeoffs.slice(0, 2),
+        };
   return {
     ...assessment,
+    attribution: compactAttribution,
+    graph: compactGraph,
+    recourse: compactRecourse,
     entities: {
       issues: take(e.issues),
       dependencies: take(e.dependencies),

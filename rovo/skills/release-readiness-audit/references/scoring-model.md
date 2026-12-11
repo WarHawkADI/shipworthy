@@ -70,4 +70,12 @@ Admins can mark sources the team does not connect to Jira (pull requests, builds
 - `remediationPlan[].projectedAfter` is the engine's result once that step **and every earlier step** are done. It is re-scored from scratch, so caps are respected: fixing both of two capped blockers can remove more than the two individual reductions added together.
 - `pathToGo.stepsToGoWithConditions` and `pathToGo.stepsToGo` count plan steps in order. They are `null` when the plan alone does not reach that verdict, for example because of evidence gaps.
 - `simulate_release_fixes` re-scores any set of fixes the same way.
+- `optimize_release_plan` computes exact Pareto-optimal `(steps, effort)` recourse plans verified for CXp minimality (or formal preclusion reasons when evidence gaps block Go) plus Picard dependency-closed Fix-vs-Descope trade-offs.
 - Projections keep today's evidence coverage and confidence. A release with missing evidence still projects **Needs investigation**. A projection is never the current verdict: say "would be".
+
+## Formal extensions
+
+- **Sound evidential interval `[R_min, R_max]` & Subjective Logic `(b, d, u)`**: `R_min` is verified risk floor; `R_max` adds unobserved/partial/stale category-cap headroom (one-sided: passing checks never dilute verified blockers).
+- **Exact Owen-Shapley attribution**: BigInt DP with categories as coalitions satisfies exact efficiency, symmetry and quotient axioms under caps and clamping.
+- **Multi-hop graph intelligence**: Tarjan SCC circular-blocking detection, leaky Noisy-OR `[L, U]` cascade bounds via max-product Dijkstra, structural chokepoints, component dispersion entropy, Avelino bus factor and diagnostic cross-team flags.
+- **Cryptographic audit transparency**: RFC 8785 JCS + SHA-256 in-toto/SLSA VSA certificates and hash-chained RFC 9162 Merkle decision logs verifiable offline via `verify_audit_trail`.

@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { AssessmentResponse, BootstrapResponse, DataSourceMode, DecisionRecord } from '../types';
 import { api } from '../lib/api';
 import { formatDate, releaseDueText } from '../lib/format';
-import { STATUS_LABEL, toReadinessBrief } from '../lib/shared';
+import { STATUS_LABEL, toReadinessBrief, verifyAuditTrail } from '../lib/shared';
 import { useAsync } from '../hooks/useAsync';
 import { ArrowLeftIcon, CheckCircleIcon, CopyIcon, RefreshIcon } from '../components/Icons';
 import { ErrorState, LoadingBlock, Spinner } from '../components/States';
@@ -122,7 +122,15 @@ export function ReleaseDetail({ boot, mode, releaseId, onBack, onDemoStateChange
   const onRecorded = (record: DecisionRecord) => {
     if (!data) return;
     if (record.assessment.assessmentId === data.assessment.assessmentId) {
-      state.setData({ requestKey, response: { ...data, decisions: [record, ...data.decisions] } });
+      const nextDecisions = [record, ...data.decisions];
+      state.setData({
+        requestKey,
+        response: {
+          ...data,
+          decisions: nextDecisions,
+          auditVerification: verifyAuditTrail(nextDecisions),
+        },
+      });
     } else {
       // The server collected fresh evidence before recording, so show the assessment the decision was based on.
       void state.reload();
@@ -237,6 +245,7 @@ export function ReleaseDetail({ boot, mode, releaseId, onBack, onDemoStateChange
                   mode={mode}
                   assessment={data.assessment}
                   decisions={data.decisions}
+                  auditVerification={data.auditVerification}
                   capabilities={boot.capabilities}
                   onRecorded={onRecorded}
                   onAssessmentChanged={(next) => state.setData({ requestKey, response: next })}

@@ -14,6 +14,7 @@ import type { AffectedEntity, Finding, FindingKind, RiskCategory } from '../mode
 import type { ScoringPolicy } from '../models/policy';
 import { daysBetween, describeAge, minutesBetween, parseDate } from '../utils/time';
 import { listOf, plural, sortStrings, truncate, uniq } from '../utils/text';
+import { detectDependencyCycles } from './graph';
 import { isWaivedEvidence, maxSeverity } from './policy';
 
 /** A finding before scoring assigns points, contribution and gating. */
@@ -123,46 +124,103 @@ function ageText(rc: RuleContext, iso?: string): string {
 function dependencyFindings(rc: RuleContext): DraftFinding[] {
   const open = rc.context.dependencies.filter((d) => d.blockerStatusCategory !== DONE);
   const byBlocker = new Map<string, DependencyEvidence[]>();
+  const adj = new Map<string, string[]>();
   for (const dep of open) {
     const list = byBlocker.get(dep.blockerKey) ?? [];
     list.push(dep);
     byBlocker.set(dep.blockerKey, list);
+    const out = adj.get(dep.blockerKey) ?? [];
+    if (!out.includes(dep.blockedKey)) out.push(dep.blockedKey);
+    adj.set(dep.blockerKey, out);
   }
+
+  // Follow multi-hop edges so transitive upstream blockers attribute to the release items they reach.
+  const downstreamReleaseKeys = (start: string): string[] => {
+    const visited = new Set<string>([start]);
+    const queue = [start];
+    const reached: string[] = [];
+    for (let head = 0; head < queue.length; head++) {
+      const cur = queue[head] as string;
+      for (const next of adj.get(cur) ?? []) {
+        if (visited.has(next)) continue;
+        visited.add(next);
+        queue.push(next);
+        if (rc.releaseIssueKeys.has(next)) reached.push(next);
+      }
+    }
+    return sortStrings(uniq(reached));
+  };
+
   const findings: DraftFinding[] = [];
   for (const [blockerKey, deps] of [...byBlocker.entries()].sort(([a], [b]) => (a < b ? -1 : 1))) {
     const first = deps[0];
     if (!first) continue;
     const isBlocks = deps.some((d) => d.kind === 'blocks');
-    const blockedKeys = sortStrings(uniq(deps.map((d) => d.blockedKey)));
+    const directBlocked = sortStrings(uniq(deps.map((d) => d.blockedKey)));
+    const directInRelease = directBlocked.filter((k) => rc.releaseIssueKeys.has(k));
+    const transitiveInRelease = downstreamReleaseKeys(blockerKey);
+    const targetReleaseKeys = directInRelease.length > 0 ? directInRelease : transitiveInRelease;
+    const isTransitiveOnly = directInRelease.length === 0 && transitiveInRelease.length > 0;
+    const displayTargets = isTransitiveOnly ? transitiveInRelease : directBlocked;
+
     const inRelease = rc.releaseIssueKeys.has(blockerKey);
     const kind: FindingKind = isBlocks ? 'open_blocker' : 'open_dependency';
-    const verb = isBlocks ? 'blocks' : 'is a dependency of';
+    const verb = isBlocks ? (isTransitiveOnly ? 'transitively blocks' : 'blocks') : 'is a dependency of';
+    const viaClause = isTransitiveOnly ? ` (via ${listOf(directBlocked)})` : '';
     findings.push({
       fingerprint: `${kind}:${blockerKey}`,
       kind,
       category: 'blocking_dependency',
       severity: isBlocks ? 'critical' : 'high',
       title: isBlocks
-        ? `${blockerKey} is blocking ${plural(blockedKeys.length, 'issue')} in this release`
-        : `${plural(blockedKeys.length, 'issue')} depend on unfinished ${blockerKey}`,
-      discovered: `${blockerKey} “${first.blockerSummary}” is ${first.blockerStatus} and ${verb} ${listOf(blockedKeys)} in ${rc.releaseName}.${
+        ? `${blockerKey} ${isTransitiveOnly ? 'transitively blocks' : 'is blocking'} ${plural(displayTargets.length, 'issue')} in this release`
+        : `${plural(displayTargets.length, 'issue')} depend on unfinished ${blockerKey}`,
+      discovered: `${blockerKey} “${first.blockerSummary}” is ${first.blockerStatus} and ${verb} ${listOf(displayTargets)}${viaClause} in ${rc.releaseName}.${
         inRelease ? ' It is itself part of this release.' : ''
       }`,
       whyItMatters: isBlocks
         ? 'Work in this release cannot be finished or verified until its blocking dependency is resolved. Shipping now risks releasing incomplete or broken functionality.'
         : 'This release depends on unfinished work. If the dependency slips, the dependent changes may not behave as expected in production.',
       nextStep: `Resolve ${blockerKey}${first.blockerAssigneeName ? ` (assigned to ${first.blockerAssigneeName})` : ''}, or move ${listOf(
-        blockedKeys,
+        targetReleaseKeys.length > 0 ? targetReleaseKeys : directBlocked,
       )} out of ${rc.releaseName} and re-plan.`,
       entities: [
         issueEntity(rc, blockerKey, { label: first.blockerSummary, url: first.blockerUrl, status: first.blockerStatus }),
-        ...blockedKeys.map((k) => issueEntity(rc, k)),
+        ...displayTargets.map((k) => issueEntity(rc, k)),
       ],
-      relatedIssueKeys: relatedToRelease(rc, [...blockedKeys, blockerKey]),
+      relatedIssueKeys: relatedToRelease(rc, [...targetReleaseKeys, ...directBlocked, blockerKey]),
       sources: dedupeProvenance(deps.map((d) => d.provenance)),
       owner: first.blockerAssigneeName,
     });
   }
+
+  // Tarjan SCC deadlock detection: emit a critical gating finding for any circular blocking cycle.
+  for (const cycle of detectDependencyCycles(rc.context)) {
+    const cycleId = cycle.nodes.join('+');
+    const witness = cycle.witnessCycle.join(' → ');
+    const related = relatedToRelease(
+      rc,
+      cycle.nodes.flatMap((n) => [n, ...downstreamReleaseKeys(n)]),
+    );
+    const cycleSources = dedupeProvenance(
+      open.filter((d) => cycle.nodes.includes(d.blockerKey) && cycle.nodes.includes(d.blockedKey)).map((d) => d.provenance),
+    );
+    findings.push({
+      fingerprint: `circular_dependency:${cycleId}`,
+      kind: 'circular_dependency',
+      category: 'blocking_dependency',
+      severity: 'critical',
+      title: `Circular blocking dependency: ${witness}`,
+      discovered: `Tarjan SCC analysis detected a circular blocking deadlock involving ${listOf(cycle.nodes)} (${witness}).`,
+      whyItMatters:
+        'Circular dependencies cannot be satisfied in any linear execution order and indicate either a broken Jira link or an architectural deadlock.',
+      nextStep: `Inspect the blocking links in ${witness}, remove the erroneous cycle edge or split one work item into an unblocked prerequisite.`,
+      entities: cycle.nodes.map((k) => issueEntity(rc, k)),
+      relatedIssueKeys: related,
+      sources: cycleSources.length > 0 ? cycleSources : [{ source: 'jira', fetchedAt: rc.context.collectedAt }],
+    });
+  }
+
   return findings;
 }
 

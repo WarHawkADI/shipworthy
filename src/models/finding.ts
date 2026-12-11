@@ -29,6 +29,7 @@ export const RISK_CATEGORIES: readonly RiskCategory[] = [
 export type FindingKind =
   | 'open_blocker'
   | 'open_dependency'
+  | 'circular_dependency'
   | 'blocker_priority_issue'
   | 'open_vulnerability'
   | 'failed_deployment'

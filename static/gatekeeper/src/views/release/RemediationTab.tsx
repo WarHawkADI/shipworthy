@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { ProjectedOutcome, Recommendation, ReleaseAssessment, ScoringPolicy } from '../../types';
+import type { OptimalRecourse, ProjectedOutcome, Recommendation, ReleaseAssessment, ScoringPolicy } from '../../types';
 import { points, RISK_LEVEL_LABEL } from '../../lib/format';
 import { computePathToGo, projectionInput, projectOutcome, STATUS_LABEL, type PathToGo } from '../../lib/shared';
+import { IssueLink } from '../../components/Entities';
 import { EmptyState } from '../../components/States';
 import { CheckCircleIcon, RocketIcon, SparkIcon } from '../../components/Icons';
 import { Lozenge, SeverityLozenge, VerdictBadge } from '../../components/Visuals';
@@ -145,6 +146,130 @@ function WhatIfPanel({
   );
 }
 
+function RecourseOptimizerPanel({
+  recourse,
+  totalIssues,
+  onSelectActionIds,
+}: {
+  recourse: OptimalRecourse;
+  totalIssues: number;
+  onSelectActionIds: (ids: string[]) => void;
+}) {
+  const plans = [
+    ...recourse.toGoWithConditions.paretoPlans.map((p) => ({ target: 'Go with conditions', plan: p })),
+    ...recourse.toGo.paretoPlans.map((p) => ({ target: 'Go', plan: p })),
+  ];
+  const tradeoffs = recourse.scopeTradeoffs;
+  if (plans.length === 0 && tradeoffs.length === 0) return null;
+
+  return (
+    <section className="rg-card rg-stack" aria-label="Optimal recourse and scope trade-offs">
+      <div className="rg-row rg-row--between">
+        <h3>Optimal recourse &amp; Fix-vs-Descope trade-offs</h3>
+        <span className="rg-subtlest rg-small">
+          Effort units: low={recourse.effortWeights.low}, medium={recourse.effortWeights.medium}, high={recourse.effortWeights.high}
+        </span>
+      </div>
+
+      {plans.length > 0 ? (
+        <div className="rg-stack rg-stack--tight">
+          <strong className="rg-small">Pareto-optimal fix plans (exact CXp minimality verified)</strong>
+          <div className="rg-grid rg-grid--two">
+            {plans.map(({ target, plan }) => (
+              <div key={plan.id} className="rg-card rg-card--sunken rg-stack rg-stack--tight" style={{ padding: 12 }}>
+                <div className="rg-row rg-row--between">
+                  <span className="rg-row">
+                    <strong>{plan.label}</strong>
+                    <Lozenge tone={target === 'Go' ? 'success' : 'warning'}>{target}</Lozenge>
+                    {plan.irredundant ? <Lozenge tone="info">CXp minimal</Lozenge> : null}
+                  </span>
+                  <span className="rg-small rg-strong">
+                    {plan.steps} step{plan.steps === 1 ? '' : 's'} · effort {plan.totalEffort}
+                  </span>
+                </div>
+                <span className="rg-subtlest">
+                  Projected risk {plan.projectedScore} ({STATUS_LABEL[plan.projectedStatus]})
+                  {plan.savesVsGreedy
+                    ? ` · saves ${plan.savesVsGreedy.effortSaved} effort / ${plan.savesVsGreedy.stepsSaved} step(s) vs greedy`
+                    : ''}
+                </span>
+                <div className="rg-row">
+                  <button
+                    type="button"
+                    className="rg-button rg-button--small"
+                    onClick={() => onSelectActionIds(plan.actionIds)}
+                  >
+                    Load into what-if
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
+      {tradeoffs.length > 1 ? (
+        <div className="rg-stack rg-stack--tight">
+          <strong className="rg-small">Fix vs Descope Pareto frontier (Picard dependency-closed)</strong>
+          <p className="rg-muted rg-small" style={{ margin: 0 }}>
+            Moving blocked items to the next fix version shrinks remaining fix effort; component-wide findings stay active whenever remaining work still touches that component.
+          </p>
+          <div className="rg-table-wrap">
+            <table className="rg-table rg-table--compact">
+              <thead>
+                <tr>
+                  <th>Strategy</th>
+                  <th>Descoped work items</th>
+                  <th>Ships</th>
+                  <th>Remaining fixes</th>
+                  <th>Effort</th>
+                </tr>
+              </thead>
+              <tbody>
+                {tradeoffs.map((t) => (
+                  <tr key={t.id}>
+                    <td>
+                      <strong>{t.label}</strong>
+                    </td>
+                    <td>
+                      {t.descopedIssues.length === 0 ? (
+                        <span className="rg-subtlest">None</span>
+                      ) : (
+                        <span className="rg-row" style={{ gap: 4 }}>
+                          {t.descopedIssues.map((key) => (
+                            <IssueLink key={key} issueKey={key} />
+                          ))}
+                          {t.closureAdded.length > 0 ? (
+                            <span className="rg-subtlest">+{t.closureAdded.length} via closure</span>
+                          ) : null}
+                        </span>
+                      )}
+                    </td>
+                    <td className="rg-nowrap">
+                      {t.remainingIssueCount}/{totalIssues}
+                    </td>
+                    <td className="rg-small">
+                      {t.remainingFixSteps === 0 ? (
+                        <Lozenge tone="success">0 fixes needed</Lozenge>
+                      ) : (
+                        <>
+                          {t.remainingFixSteps}: {t.remainingFixTitles.slice(0, 3).join(', ')}
+                          {t.remainingFixSteps > 3 ? ` +${t.remainingFixSteps - 3} more` : ''}
+                        </>
+                      )}
+                    </td>
+                    <td className="rg-strong">{t.remainingFixEffort}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
 export function RemediationTab({
   assessment,
   policy,
@@ -189,6 +314,11 @@ export function RemediationTab({
     <div className="rg-stack">
       <PathSummary assessment={assessment} path={path} onSelect={(count) => setSelectedIds(recs.slice(0, count).map((r) => r.id))} />
       {selected.length > 0 ? <WhatIfPanel assessment={assessment} policy={policy} selected={selected} onClear={() => setSelectedIds([])} /> : null}
+      <RecourseOptimizerPanel
+        recourse={assessment.recourse}
+        totalIssues={assessment.stats.issueCount}
+        onSelectActionIds={(ids) => setSelectedIds(ids)}
+      />
       <p className="rg-muted">
         Ordered so release blockers come first, then by the exact score reduction each fix produces. Tick steps to see what the release would look like
         if they were done.

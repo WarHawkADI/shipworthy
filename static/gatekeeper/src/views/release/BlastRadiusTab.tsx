@@ -325,6 +325,124 @@ export function BlastRadiusTab({ assessment }: { assessment: ReleaseAssessment }
           </div>
         </section>
       </details>
+
+      <section className="rg-card rg-stack" aria-label="Graph intelligence">
+        <div className="rg-row rg-row--between">
+          <h3>Graph intelligence &amp; socio-technical signals</h3>
+          <span className="rg-subtlest rg-small">
+            {assessment.graph.nodeCount} nodes · {assessment.graph.edgeCount} edges · digest <code>{assessment.graph.graphDigest}</code>
+          </span>
+        </div>
+
+        {assessment.graph.cycles.length > 0 ? (
+          <div className="rg-banner rg-banner--danger" role="alert">
+            <div className="rg-stack rg-stack--tight">
+              <strong>
+                Tarjan SCC detected {assessment.graph.cycles.length} circular blocking deadlock
+                {assessment.graph.cycles.length === 1 ? '' : 's'}
+              </strong>
+              <ul style={{ margin: 0, paddingLeft: 18 }} className="rg-small">
+                {assessment.graph.cycles.map((cycle) => (
+                  <li key={cycle.nodes.join('+')}>{cycle.witnessCycle.join(' → ')}</li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        ) : null}
+
+        <div className="rg-grid rg-grid--stats">
+          <div className="rg-stat">
+            <span className="rg-stat__label">Cascade risk [L, U]</span>
+            <span className="rg-stat__value" style={{ fontSize: 18 }}>
+              {Math.round(assessment.graph.cascadeRisk.lowerBound * 100)}%–{Math.round(assessment.graph.cascadeRisk.upperBound * 100)}%
+            </span>
+            <span className="rg-subtlest">Max-path to Noisy-OR bound</span>
+          </div>
+          <div className="rg-stat">
+            <span className="rg-stat__label">Propagation &amp; depth</span>
+            <span className="rg-stat__value" style={{ fontSize: 18 }}>
+              {Math.round(assessment.graph.propagationCost * 100)}% · {assessment.graph.maxDependencyDepth}-hop
+            </span>
+            <span className="rg-subtlest">
+              {assessment.graph.cycles.length === 0 ? 'DAG verified (0 cycles)' : `${assessment.graph.cycles.length} cycle(s)`}
+            </span>
+          </div>
+          <div className="rg-stat">
+            <span className="rg-stat__label">Change dispersion</span>
+            <span className="rg-stat__value" style={{ fontSize: 18, textTransform: 'capitalize' }}>
+              {assessment.graph.dispersion.label}
+            </span>
+            <span className="rg-subtlest">
+              Entropy {assessment.graph.dispersion.shannonEntropy} · Gini {assessment.graph.dispersion.giniSimpson}
+            </span>
+          </div>
+          <div className="rg-stat">
+            <span className="rg-stat__label">Release bus factor</span>
+            <span className={`rg-stat__value${assessment.graph.busFactor.atRisk ? ' rg-stat__value--danger' : ''}`} style={{ fontSize: 18 }}>
+              {assessment.graph.busFactor.value > 0 ? assessment.graph.busFactor.value : '—'}
+            </span>
+            <span className="rg-subtlest">{assessment.graph.busFactor.atRisk ? 'Single-owner bottleneck' : 'Avelino truck factor'}</span>
+          </div>
+        </div>
+
+        <p className="rg-subtlest rg-small" style={{ margin: 0 }}>
+          {assessment.graph.cascadeRisk.priorNote}
+        </p>
+
+        <div className="rg-grid rg-grid--two" style={{ alignItems: 'start' }}>
+          <div className="rg-stack rg-stack--tight">
+            <h4 className="rg-heading-4">Strongest propagation paths</h4>
+            {assessment.graph.cascadeRisk.topPaths.length === 0 ? (
+              <span className="rg-muted rg-small">No active failure propagation paths into this release.</span>
+            ) : (
+              <ol className="rg-stack rg-stack--tight rg-small" style={{ margin: 0, paddingLeft: 18 }}>
+                {assessment.graph.cascadeRisk.topPaths.map((p) => (
+                  <li key={p.path.join('->')}>
+                    <strong>{p.path.join(' → ')}</strong>{' '}
+                    <span className="rg-subtlest">({Math.round(p.probability * 100)}% prior)</span>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </div>
+          <div className="rg-stack rg-stack--tight">
+            <h4 className="rg-heading-4">Structural chokepoints</h4>
+            {assessment.graph.chokepoints.length === 0 ? (
+              <span className="rg-muted rg-small">No single-node chokepoints identified.</span>
+            ) : (
+              <ul className="rg-stack rg-stack--tight rg-small" style={{ margin: 0, paddingLeft: 18 }}>
+                {assessment.graph.chokepoints.map((cp) => (
+                  <li key={`${cp.type}:${cp.key}`}>
+                    <strong>{cp.key}</strong> <span className="rg-subtlest">({cp.type})</span> — {cp.reason}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+
+        <div className="rg-stack rg-stack--tight">
+          <h4 className="rg-heading-4">Ownership &amp; cross-team diagnostics</h4>
+          <span className="rg-small rg-muted">{assessment.graph.busFactor.note}</span>
+          {assessment.graph.coordinationFlags.length > 0 ? (
+            <ul className="rg-stack rg-stack--tight rg-small" style={{ margin: 0, paddingLeft: 18 }}>
+              {assessment.graph.coordinationFlags.map((flag) => (
+                <li key={`${flag.blockerKey}->${flag.blockedKey}`}>
+                  <strong>
+                    {flag.blockerKey} → {flag.blockedKey}
+                  </strong>{' '}
+                  <span className="rg-muted">
+                    ({flag.blockerProject} → {flag.blockedProject}
+                    {flag.blockerOwner ? `, blocker owner: ${flag.blockerOwner}` : ''}) — cross-team coordination needed (diagnostic only).
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <span className="rg-subtlest rg-small">No cross-project blocking edges detected.</span>
+          )}
+        </div>
+      </section>
     </div>
   );
 }

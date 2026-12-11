@@ -1412,6 +1412,26 @@ button.rg-chip:hover {
   background: var(--rg-neutral);
 }
 
+.rg-opinion-bar {
+  display: flex;
+  height: 12px;
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--rg-neutral);
+}
+
+.rg-opinion-bar__belief {
+  background: var(--rg-danger-bold);
+}
+
+.rg-opinion-bar__uncertainty {
+  background: var(--rg-discovery);
+}
+
+.rg-opinion-bar__disbelief {
+  background: var(--rg-success-bold);
+}
+
 .rg-legend-swatch {
   width: 10px;
   height: 10px;

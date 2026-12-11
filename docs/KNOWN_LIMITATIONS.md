@@ -1,7 +1,7 @@
 # Known limitations
 
 ## Live verification
-The app is deployed to production (4 Dec 2026). `forge lint` reported no issues, and Atlassian reported the deployed version as eligible for the Runs on Atlassian program. Offline, the manifest is validated with Atlassian's validator, the backend is built with the Forge CLI's bundler, and 247 automated tests pass. No live integration is claimed as working until it is exercised on an installed site; INTEGRATION_STATUS.md tracks each one.
+The app is deployed to production (4 Dec 2026). `forge lint` reported no issues, and Atlassian reported the deployed version as eligible for the Runs on Atlassian program. Offline, the manifest is validated with Atlassian's validator, the backend is built with the Forge CLI's bundler, and 277 automated tests pass. No live integration is claimed as working until it is exercised on an installed site; INTEGRATION_STATUS.md tracks each one.
 
 ## Platform limitations
 * **`app.rovo` metadata** is documented as required from **5 Jan 2027** for apps with `rovo:skill`/`rovo:mcp`. The current Forge CLI schema (`@forge/manifest` 13.9.1 and 13.10.0-next.3) rejects it. Add the following once the CLI accepts it, otherwise deployments after 5 Jan 2027 will be blocked:
@@ -23,8 +23,10 @@ The app is deployed to production (4 Dec 2026). `forge lint` reported no issues,
 * **Rovo confirmation for decisions**: `record_release_decision` is a CREATE action and the agent prompt requires explicit user confirmation, but whether Rovo shows a platform confirmation card is not documented per action verb.
 
 ## Product limitations
-* Dependency analysis covers "is blocked by" and "depends on" issue links one level deep. It does not follow transitive chains.
-* Work-item-level attribution splits each finding evenly across its related work items.
+* Dependency analysis follows "is blocked by" and "depends on" issue links up to 3 hops deep in live Jira (bounded by `MAX_BLOCKER_LOOKUP = 50` per hop and the request time budget) and detects circular blocking deadlocks via Tarjan SCC. Deep chains beyond 3 hops are not traversed.
+* Work-item attribution is computed both via proportional equal-split (in `IssueRiskView`) and exact cooperative game-theoretic Shapley values (`attribution.issueAttribution`, exact up to 14 risky items; deterministic seeded antithetic permutation sampling beyond 14).
+* Cascade bounds `[L, U]` in the graph intelligence panel use fixed ordinal policy priors rather than empirical incident frequencies; they are explicitly labelled as ordinal priors.
+* Because Runs on Atlassian forbids outbound network egress, RFC 9162 Merkle checkpoints cannot be pushed to an external transparency log from inside the app; external CI/auditor pull-witnessing via `verify_audit_trail` and `scripts/verify-certificate.mjs` closes the storage-operator trust gap.
 * Path-to-Go and what-if projections assume today's evidence coverage. They re-score findings exactly, but cannot predict new findings that a real fix might reveal. Re-assess after real changes.
 * What-if references match finding ids, plan step ids, or the key of the entity a finding is about. "PAY-201" therefore selects nothing when PAY-201 is only *blocked*; resolve the blocker (PAY-231) instead.
 * Under heavy rate limiting, a request can run out of its time budget (20 s in Jira, 45 s for agents). Development signals for the lowest-priority work items are then reported as partial rather than checked.

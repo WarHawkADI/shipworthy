@@ -2,6 +2,16 @@ import { assessRelease, refreshAssessment, summarizeAssessment } from '../core/a
 import { computeDelta } from '../core/delta';
 import { buildIssueRiskView, isIssueScopeCapped, wasIssueAssessed } from '../core/issue-risk';
 import { OPTIONAL_EVIDENCE_CATEGORIES, normalizeOptionalCategories, resolvePolicy, type PolicyOverrides } from '../core/policy';
+import {
+  buildConsistencyProof,
+  buildInclusionProof,
+  computeDecisionLeafHash,
+  GENESIS_HASH,
+  merkleTreeHash,
+  verifyAuditTrail,
+  verifyConsistencyProof,
+  verifyInclusionProof,
+} from '../core/transparency';
 import { matchFindings, projectionInput, projectOutcome } from '../core/what-if';
 import { DEMO_PROJECT_KEY, DEMO_PROJECT_NAME, findDemoPatch } from '../integrations/demo/dataset';
 import { RUNBOOK_LABEL_PATTERN } from '../integrations/confluence/runbook-label';
@@ -23,11 +33,13 @@ import { minutesBetween, parseDate } from '../utils/time';
 import { round1 } from '../utils/text';
 import type {
   AssessmentResponse,
+  AuditTrailVerificationResponse,
   BootstrapResponse,
   DecisionDigest,
   DecisionPermission,
   DemoStateResponse,
   IssueRiskResponse,
+  OptimizePlanResponse,
   PublicSettings,
   RecordDecisionRequest,
   ReleaseListItem,
@@ -332,6 +344,7 @@ export class GatekeeperService {
         (item) => item.policyVersion === policy.version && item.evidenceConfigVersion === evidenceConfigVersion,
       ),
       decisions,
+      auditVerification: verifyAuditTrail(decisions),
       fromCache,
       policy,
     };
@@ -435,6 +448,103 @@ export class GatekeeperService {
     return this.decisions.list(mode, projectKey, release.id);
   }
 
+  /**
+   * Exact monotone Pareto actionable recourse and Picard-closed Fix-vs-Descope
+   * release scope optimization, computed by the deterministic engine.
+   */
+  async optimizePlan(
+    mode: DataSourceMode,
+    projectKeyInput: string | undefined,
+    releaseId: string,
+    options: { maxAgeMinutes: number },
+  ): Promise<OptimizePlanResponse> {
+    const { assessment } = await this.assess(mode, projectKeyInput, releaseId, { maxAgeMinutes: options.maxAgeMinutes });
+    return {
+      mode,
+      release: assessment.release,
+      assessmentId: assessment.assessmentId,
+      assessedAt: assessment.assessedAt,
+      current: {
+        score: assessment.score,
+        riskLevel: assessment.riskLevel,
+        status: assessment.readiness.status,
+        remainingGates: assessment.gatingFingerprints.length,
+      },
+      evidential: assessment.evidential,
+      recourse: assessment.recourse,
+    };
+  }
+
+  /**
+   * Verify the append-only decision trail with RFC 9162 Merkle inclusion and
+   * consistency proofs and return the latest SLSA VSA readiness certificate for
+   * zero-egress pull-based witnessing.
+   */
+  async verifyAudit(
+    mode: DataSourceMode,
+    projectKeyInput: string | undefined,
+    releaseId: string,
+  ): Promise<AuditTrailVerificationResponse> {
+    const projectKey = this.demoProject(mode, projectKeyInput);
+    const release = await this.getRelease(mode, projectKey, releaseId);
+    const [cached, decisions] = await Promise.all([
+      this.cachedAssessment(mode, projectKey, release.id),
+      this.decisions.list(mode, projectKey, release.id),
+    ]);
+    const verification = verifyAuditTrail(decisions);
+    const ordered = [...decisions].sort((a, b) => a.sequence - b.sequence);
+    const leaves: string[] = [];
+    let prev = GENESIS_HASH;
+    for (const rec of ordered) {
+      const lh = rec.leafHash ?? computeDecisionLeafHash(rec, prev);
+      leaves.push(lh);
+      prev = lh;
+    }
+
+    let latestInclusionProof: AuditTrailVerificationResponse['latestInclusionProof'];
+    if (leaves.length > 0) {
+      const leafIndex = leaves.length - 1;
+      const proof = buildInclusionProof(leaves, leafIndex);
+      const leafHash = leaves[leafIndex] as string;
+      latestInclusionProof = {
+        leafIndex,
+        treeSize: leaves.length,
+        leafHash,
+        proof,
+        verified: verifyInclusionProof(leafHash, leafIndex, leaves.length, proof, verification.merkleRoot),
+      };
+    }
+
+    let latestConsistencyProof: AuditTrailVerificationResponse['latestConsistencyProof'];
+    if (leaves.length >= 2) {
+      const firstSize = leaves.length - 1;
+      const secondSize = leaves.length;
+      const firstRoot = merkleTreeHash(leaves.slice(0, firstSize));
+      const secondRoot = verification.merkleRoot;
+      const proof = buildConsistencyProof(leaves, firstSize, secondSize);
+      latestConsistencyProof = {
+        firstSize,
+        secondSize,
+        firstRoot,
+        secondRoot,
+        proof,
+        verified: verifyConsistencyProof(firstSize, secondSize, firstRoot, secondRoot, proof),
+      };
+    }
+
+    return {
+      mode,
+      release,
+      assessmentId: cached?.assessment.assessmentId,
+      certificate: cached?.assessment.certificate,
+      certificateDigest: cached?.assessment.certificateDigest,
+      verification,
+      latestInclusionProof,
+      latestConsistencyProof,
+      decisions,
+    };
+  }
+
   // -------------------------------------------------------------------------
   // Commands
   // -------------------------------------------------------------------------
@@ -455,7 +565,10 @@ export class GatekeeperService {
     }
     // Decisions are always tied to recent evidence.
     const { assessment } = await this.assess(request.mode, projectKey, release.id, { maxAgeMinutes: DECISION_EVIDENCE_MAX_AGE_MINUTES });
-    if (request.expectedAssessmentId && request.expectedAssessmentId !== assessment.assessmentId) {
+    if (
+      (request.expectedAssessmentId && request.expectedAssessmentId !== assessment.assessmentId) ||
+      (request.expectedCertificateDigest && request.expectedCertificateDigest !== assessment.certificateDigest)
+    ) {
       throw new AppError(
         'CONFLICT',
         'The release evidence changed after this decision form was opened.',
@@ -479,6 +592,7 @@ export class GatekeeperService {
       actor: { accountId: this.deps.viewer.accountId, displayName },
       assessment: summarizeAssessment(assessment),
       overridesRecommendation,
+      certificateDigest: assessment.certificateDigest,
     });
   }
 

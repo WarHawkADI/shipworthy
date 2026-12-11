@@ -10,6 +10,8 @@ export {
   getIssueReleaseRisk,
   getReleaseReadinessReport,
   listReleases,
+  optimizeReleasePlan,
   recordReleaseDecision,
   simulateReleaseFixes,
+  verifyAuditTrailAction,
 } from './actions';

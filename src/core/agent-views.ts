@@ -17,6 +17,18 @@ export interface BlastRadiusPayload extends AgentAssessmentPayload {
     unmergedPullRequests: Array<{ title: string; repository?: string; status: string; issues: string[]; url?: string }>;
     failedDeployments: Array<{ name: string; environment: string; state: string; url?: string }>;
     openVulnerabilities: Array<{ id: string; severity: string; title: string; components: string[] }>;
+    /** Multi-hop graph metrics: Tarjan SCC cycles, leaky Noisy-OR bounds, chokepoints, bus factor & dispersion. */
+    graphAnalytics: {
+      maxDependencyDepth: number;
+      propagationCost: number;
+      cycles: Array<{ nodes: string[]; witnessCycle: string[] }>;
+      cascadeInterval: [number, number];
+      topPropagationPaths: Array<{ path: string[]; probability: number; explanation: string }>;
+      chokepoints: Array<{ key: string; type: string; dominatedWorkItems: number; reason: string }>;
+      dispersion: { componentCount: number; shannonEntropy: number; giniSimpson: number; label: string };
+      busFactor: { value: number; atRisk: boolean; note: string };
+      coordinationFlags: Array<{ blockerKey: string; blockedKey: string; reason: string }>;
+    };
     /** Evidence lists shortened for storage. Open risks above come from findings and are complete. */
     trimmedEvidence?: string;
   };
@@ -118,6 +130,34 @@ export function toBlastRadiusPayload(assessment: ReleaseAssessment, policy: Scor
           title: f.entities[0]?.label ?? f.title,
           components: f.entities.filter((x) => x.type === 'component').map((x) => x.key),
         })),
+      graphAnalytics: {
+        maxDependencyDepth: assessment.graph.maxDependencyDepth,
+        propagationCost: assessment.graph.propagationCost,
+        cycles: assessment.graph.cycles,
+        cascadeInterval: [assessment.graph.cascadeRisk.lowerBound, assessment.graph.cascadeRisk.upperBound],
+        topPropagationPaths: assessment.graph.cascadeRisk.topPaths.map((p) => ({
+          path: p.path,
+          probability: p.probability,
+          explanation: p.explanation,
+        })),
+        chokepoints: assessment.graph.chokepoints.map((c) => ({
+          key: c.key,
+          type: c.type,
+          dominatedWorkItems: c.dominatedWorkItems,
+          reason: c.reason,
+        })),
+        dispersion: assessment.graph.dispersion,
+        busFactor: {
+          value: assessment.graph.busFactor.value,
+          atRisk: assessment.graph.busFactor.atRisk,
+          note: assessment.graph.busFactor.note,
+        },
+        coordinationFlags: assessment.graph.coordinationFlags.map((c) => ({
+          blockerKey: c.blockerKey,
+          blockedKey: c.blockedKey,
+          reason: c.reason,
+        })),
+      },
       trimmedEvidence: trimmed.length
         ? `Stored evidence lists were shortened (${trimmed.map((k) => `${k}: ${e[k].length} of ${assessment.entityCounts[k]}`).join(', ')}). Resolved dependencies and component details may be incomplete; open risks are complete.`
         : undefined,
