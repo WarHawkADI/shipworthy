@@ -10,9 +10,9 @@
 
 ![Built on Atlassian Forge](https://img.shields.io/badge/built_on-Atlassian_Forge-0C66E4)
 ![Rovo agent and skill](https://img.shields.io/badge/Rovo-agent_%2B_skill-6E5DC6)
-![MCP server](https://img.shields.io/badge/MCP-7_tools-1F845A)
+![MCP server](https://img.shields.io/badge/MCP-9_tools-1F845A)
 ![Teamwork Graph](https://img.shields.io/badge/Teamwork_Graph-API-0055CC)
-![247 automated tests](https://img.shields.io/badge/tests-247-1F845A)
+![277 automated tests](https://img.shields.io/badge/tests-277-1F845A)
 ![MIT license](https://img.shields.io/badge/license-MIT-44546F)
 
 [**Open the browser demo**](https://warhawkadi.github.io/shipworthy/#/demo) · [Try it in Jira](#try-it-in-two-minutes) · [How it decides](#how-shipworthy-decides) · [Judge setup](docs/JUDGE_SETUP.md) · [Architecture](docs/ARCHITECTURE.md)
@@ -39,8 +39,12 @@ Shipworthy reads the engineering context your teams already connect to Jira and 
 | **Explainable findings** | Every point is traceable: what was found, why it matters, what is affected, the next step, the source and the points it adds |
 | **Blast radius** | An interactive map of everything the release touches and of the blockers reaching in from outside it, with an equivalent keyboard-accessible text view |
 | **Path to Go and what-if** | A remediation plan ordered by exact score reduction, the projected verdict after each step, and a live what-if that re-scores any set of fixes |
+| **Fastest way to ship** | The exact minimum-effort and minimum-step fix plans to reach Go with conditions or Go, plus **Fix-vs-Descope** trade-offs. For v2.4.0: fixing everything takes three fixes, while moving PAY-201 and PAY-202 to the next version lets one fix ship the other ten work items as Go with conditions |
+| **Honest uncertainty** | When sources are unverified, the score comes with a risk interval from what is verified to what the unverified sources could still add, instead of one falsely precise number |
+| **Fair attribution** | Exact Owen–Shapley values split the risk across categories and work items even when caps and the 100-point clamp bind, so each work item's share is defensible |
+| **Dependency intelligence** | Multi-hop blocking chains, circular-blocking detection, cascade-risk bounds, structural chokepoints and the release's bus factor |
 | **Work-item risk** | A Jira issue panel that shows each work item's share of its release's risk |
-| **Decisions with an audit trail** | Go or No-Go with a justification, append-only, bound to the exact assessment that was reviewed |
+| **Verifiable decisions** | Go or No-Go with a justification, append-only, bound to the reviewed assessment and the SHA-256 digest of its in-toto/SLSA readiness certificate, and chained into an RFC 9162 Merkle log that anyone can re-verify offline |
 | **Readiness brief** | One click copies a Markdown brief (verdict, blockers, path to Go, owners, decision) for a Confluence page, a Jira comment or a pull request |
 
 It checks open blocking dependencies, unmerged pull requests, failed builds and deployments, vulnerabilities, component ownership and health, missing or stale runbooks, unfinished scope and missing evidence.
@@ -54,7 +58,7 @@ A dashboard shows a number. A release decision has to hold up afterwards. These 
 | 1 | **Same evidence, same score, everywhere** | One pure engine ([`src/core`](src/core)) sits behind the Jira UI, the Rovo agent and the MCP tools. [A test](test/actions/actions.test.ts) asserts that all three report the same score |
 | 2 | **Missing evidence never looks safe** | Every source reports *complete*, *nothing linked*, *partial*, *not configured*, *unavailable* or *error*. Gaps lower confidence, and too little evidence forces **Needs investigation** even when the score is low. A source an admin marks as optional stops lowering confidence but is still shown as unverified |
 | 3 | **A projection is never a verdict** | Path to Go and what-if re-score with the same engine, caps included, and are labelled as projections on today's evidence. Only a re-assessment changes the verdict |
-| 4 | **A decision is bound to what was reviewed** | If the score, verdict or evidence changes while the decision form is open, the server rejects the decision and asks for a review of the new assessment |
+| 4 | **A decision is bound to what was reviewed** | If the score, verdict or evidence changes while the decision form is open, the server rejects the decision and asks for a review of the new assessment. Each decision is chained into an RFC 9162 Merkle log, so an edited entry no longer matches proofs exported earlier, and [`scripts/verify-certificate.mjs`](scripts/verify-certificate.mjs) re-checks an exported bundle with Node's own crypto |
 | 5 | **The AI explains; it never calculates** | The agent may only state numbers returned by the app's actions, must label demo data, and records a decision only on the user's explicit words |
 
 ## Tour
@@ -73,11 +77,25 @@ A dashboard shows a number. A release decision has to hold up afterwards. These 
 
 Components are coloured by health, work items are sized by their share of the risk, and the red diamonds are open blockers outside the release. Hover or focus a node to trace its connections, or select a work item to open its risk view.
 
+Below the map, **graph intelligence** follows blocking chains up to three hops: a cascade-risk interval, the strongest propagation paths, structural chokepoints, change dispersion and the release bus factor.
+
+![Graph intelligence for v2.4.0: cascade risk 59%–92%, 1-hop propagation with no dependency cycles, moderate change dispersion, a release bus factor of 5, the strongest propagation paths and the structural chokepoints](docs/images/graph-intelligence.png)
+
 ### Path to Go and what-if
 
 ![Path to Go: steps 1–3 reach Go with conditions at projected risk 23 and steps 1–5 reach Go at projected risk 5; with steps 1–3 selected the what-if shows risk 91 → 23, No-Go → Go with conditions](docs/images/path-to-go.png)
 
 Steps 1–3 reach **Go with conditions** (91 → 23) and steps 1–5 reach **Go**. Every step is re-scored cumulatively, so per-category caps hold: fixing both capped blockers removes more than their individual reductions added together.
+
+### The fastest way to ship
+
+![Optimal recourse for v2.4.0: the minimum-effort plan to Go with conditions is 3 steps at effort 19 and to Go is 5 steps at effort 28; the Fix-vs-Descope table shows that descoping PAY-201 and PAY-202 leaves a single fix, Patch CVE-2026-31337, to ship 10 of 12 work items](docs/images/recourse.png)
+
+An exact search finds the cheapest fix plans, and each plan is checked to be irredundant: dropping any step misses the target. The Fix-vs-Descope table shows what moving work to the next version saves. Descoping PAY-201 and PAY-202 and then patching the CVE takes v2.4.0 to **Go with conditions at 15** while shipping 10 of 12 work items.
+
+### Decisions you can verify
+
+![The Decisions tab: a recorded No-Go with its justification, marked Merkle chained, above a verified RFC 9162 transparency log with its Merkle root and readiness-certificate digest, and a Copy VSA proof button](docs/images/audit-trail.png)
 
 ### Risk on every work item
 
@@ -99,8 +117,8 @@ Release risk stops being one manager's spreadsheet and becomes a signal on every
 | Surface | Forge modules | What you get |
 |---|---|---|
 | **Jira** | `jira:projectPage`, `jira:issuePanel` | Release dashboard, release detail with six tabs, the issue panel and admin policy settings |
-| **Rovo** | `rovo:agent`, `rovo:skill`, `action` | The *Shipworthy* agent and the `release-readiness-audit` skill, backed by seven deterministic actions |
-| **MCP** | `rovo:mcp` | The same seven tools in Claude Code, Cursor or any MCP client, run with the caller's permissions |
+| **Rovo** | `rovo:agent`, `rovo:skill`, `action` | The *Shipworthy* agent and the `release-readiness-audit` skill, backed by nine deterministic actions |
+| **MCP** | `rovo:mcp` | The same nine tools in Claude Code, Cursor or any MCP client, run with the caller's permissions |
 
 | Tool | Answers |
 |---|---|
@@ -108,9 +126,11 @@ Release risk stops being one manager's spreadsheet and becomes a signal on every
 | `analyze_release_blast_radius` | Fresh evidence, score, verdict, blockers, impacted components and work items ranked by risk |
 | `get_release_readiness_report` | The full report: verdict, findings, score breakdown, plan, trend and decisions |
 | `simulate_release_fixes` | What-if: re-scores any set of fixes with the same engine and records nothing |
+| `optimize_release_plan` | The fastest way to ship: minimum-effort and minimum-step fix plans and Fix-vs-Descope trade-offs |
 | `check_runbook_freshness` | Missing or stale runbooks for each changed component |
 | `get_issue_release_risk` | One work item's contribution to its release's risk |
 | `record_release_decision` | An append-only Go/No-Go with justification, only when the user explicitly asks |
+| `verify_audit_trail` | Verifies the decision log and returns its Merkle checkpoint, inclusion and consistency proofs and the readiness certificate |
 
 Ask the Rovo agent *"What if we fix PAY-231 and the CVE?"* and it calls `simulate_release_fixes`: v2.4.0 goes from 91 to 45 and stays **No-Go**, because PLAT-88 still blocks PAY-202. Those are the same numbers as step 2 of the remediation plan on the Jira page, because they come from the same engine.
 
@@ -156,13 +176,13 @@ The reasoning behind each rule: [docs/TECHNICAL_DECISIONS.md](docs/TECHNICAL_DEC
 
 | Platform capability | How Shipworthy uses it |
 |---|---|
-| **Forge** (Node 22, arm64) | Two Jira modules, seven `action` modules and eight functions, plus a React 19 Custom UI. No external servers, no egress, read-only scopes. Atlassian reports the deployed version as eligible for the Runs on Atlassian program |
+| **Forge** (Node 22, arm64) | Two Jira modules, nine `action` modules and ten functions, plus a React 19 Custom UI. No external servers, no egress, read-only scopes. Atlassian reports the deployed version as eligible for the Runs on Atlassian program |
 | **Teamwork Graph API** | Pull requests and deployments linked to each work item through curated queries; vulnerabilities and builds through persisted Cypher queries. Called as the user with granular `read:graph:*` scopes, with Relay pagination, handling of errors inside HTTP 200 responses, partial-result reporting and 429 back-off |
-| **Rovo** | An agent, a reusable skill (`SKILL.md` with reference files) and the seven actions |
+| **Rovo** | An agent, a reusable skill (`SKILL.md` with reference files) and the nine actions |
 | **Atlassian MCP** | A `rovo:mcp` server over the same actions |
 | **Jira REST** | Versions, enhanced JQL search, issue links, components and permission checks |
 | **Confluence** | Runbook discovery with CQL, through the optional Confluence connection |
-| **Forge KVS** | An assessment cache versioned by policy and evidence configuration, the append-only decision audit and settings |
+| **Forge KVS** | An assessment cache versioned by policy and evidence configuration, the hash-chained decision log and settings |
 
 Every product read uses `asUser()` and there is no `asApp()` fallback, so nobody sees evidence through Shipworthy that they could not open in Jira.
 
@@ -223,7 +243,7 @@ Policy settings, MCP tool exposure, the optional Teamwork Graph persisted querie
 
 | Check | Coverage |
 |---|---|
-| **247 automated tests** (Vitest) | Scoring scenarios, projections and caps, Jira, Teamwork Graph and Confluence adapters (pagination, 429 back-off, errors inside HTTP 200, exhausted time budgets, CQL injection, unsafe URLs), storage concurrency and failure modes, decision races, policy transitions, resolvers and actions, input validation, and the UI rendered in jsdom against the real engine |
+| **277 automated tests** (Vitest) | Scoring scenarios, projections and caps, brute-force cross-checks of the Shapley, interval, graph and recourse maths, SHA-256 and RFC 9162 Merkle proofs re-verified with `node:crypto`, Jira, Teamwork Graph and Confluence adapters (pagination, 429 back-off, errors inside HTTP 200, exhausted time budgets, CQL injection, unsafe URLs), storage concurrency and failure modes, decision races, policy transitions, resolvers and actions, input validation, and the UI rendered in jsdom against the real engine |
 | **Accessibility** | axe-core WCAG 2.1 A/AA checks on the dashboard, every release tab, the what-if panel, the issue panel and the scoring explainer |
 | **Security scan** | Secrets, egress, `asApp` usage, unsafe HTML and read-only scopes |
 | **Atlassian's own tooling, offline** | The manifest is validated with `@forge/manifest`, and the backend is bundled with the Forge CLI's bundler |
@@ -234,7 +254,7 @@ Production hardening includes:
 * Caches are versioned by policy and evidence configuration, so a score can never be read under different rules.
 * Immutable assessment candidates and a recency cursor stop a slower collection from overwriting fresher evidence.
 * A per-invocation time budget degrades to partial evidence rather than a failed request.
-* Very large assessments are split across storage values by size.
+* Very large assessments are split across storage values by size, and assessing a 300-item release takes about half a second on a laptop.
 * Work item titles, names and justifications are escaped in the brief, so third-party text cannot add disguised links, images, HTML or headings.
 
 <details>
@@ -246,6 +266,7 @@ npm run lint && npm run typecheck
 npm run security:scan        # secrets, egress, asApp usage, unsafe HTML
 npm run manifest:validate    # validates manifest.yml with @forge/manifest (offline)
 npm run forge:bundle-check   # bundles src/ with the Forge CLI's own bundler
+node scripts/verify-certificate.mjs bundle.json   # re-verify a "Copy VSA proof" export offline
 ```
 
 ```text
@@ -280,7 +301,7 @@ The code keeps the project's working name in a few internal identifiers (`Gateke
 
 ## Status and known limitations
 
-* Shipworthy is **deployed to production**: `forge lint` reported no issues, and Atlassian reported the deployed version as **eligible for the Runs on Atlassian program**. Offline, the manifest is validated with Atlassian's validator, the backend is built with the Forge CLI's bundler, and 247 tests pass. Each live integration is tracked in [docs/INTEGRATION_STATUS.md](docs/INTEGRATION_STATUS.md) and is only marked verified once exercised on an installed site.
+* Shipworthy is **deployed to production**: `forge lint` reported no issues, and Atlassian reported the deployed version as **eligible for the Runs on Atlassian program**. Offline, the manifest is validated with Atlassian's validator, the backend is built with the Forge CLI's bundler, and 277 tests pass. Each live integration is tracked in [docs/INTEGRATION_STATUS.md](docs/INTEGRATION_STATUS.md) and is only marked verified once exercised on an installed site.
 * No supported API gives a Jira-installed Forge app per-component health, so component health is demonstrated with demo data. Live components report ownership only.
 * Teamwork Graph and Rovo MCP are in Preview. Vulnerabilities and builds need persisted queries registered by the app owner.
 * `app.rovo` metadata becomes mandatory on 5 Jan 2027, and the current Forge CLI rejects it.

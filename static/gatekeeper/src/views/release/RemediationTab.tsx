@@ -177,16 +177,14 @@ function RecourseOptimizerPanel({
           <div className="rg-grid rg-grid--two">
             {plans.map(({ target, plan }) => (
               <div key={plan.id} className="rg-card rg-card--sunken rg-stack rg-stack--tight" style={{ padding: 12 }}>
-                <div className="rg-row rg-row--between">
-                  <span className="rg-row">
-                    <strong>{plan.label}</strong>
-                    <Lozenge tone={target === 'Go' ? 'success' : 'warning'}>{target}</Lozenge>
-                    {plan.irredundant ? <Lozenge tone="info">CXp minimal</Lozenge> : null}
-                  </span>
-                  <span className="rg-small rg-strong">
-                    {plan.steps} step{plan.steps === 1 ? '' : 's'} · effort {plan.totalEffort}
-                  </span>
-                </div>
+                <span className="rg-row">
+                  <strong>{plan.label}</strong>
+                  <Lozenge tone={target === 'Go' ? 'success' : 'warning'}>{target}</Lozenge>
+                  {plan.irredundant ? <Lozenge tone="info">CXp minimal</Lozenge> : null}
+                </span>
+                <span className="rg-small rg-strong">
+                  {plan.steps} step{plan.steps === 1 ? '' : 's'} · effort {plan.totalEffort}
+                </span>
                 <span className="rg-subtlest">
                   Projected risk {plan.projectedScore} ({STATUS_LABEL[plan.projectedStatus]})
                   {plan.savesVsGreedy
