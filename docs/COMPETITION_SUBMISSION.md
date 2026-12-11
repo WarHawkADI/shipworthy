@@ -140,9 +140,9 @@ Gates (a critical blocker, a critical open vulnerability, a failed production de
 
 ## Devpost: Built with
 
-Add these tags one by one (22 of 25):
+Add these tags one by one (25 of 25):
 
-`atlassian-forge`, `jira`, `rovo`, `mcp`, `teamwork-graph`, `confluence`, `typescript`, `react`, `node.js`, `vite`, `graphql`, `cypher`, `jql`, `cql`, `forge-kvs`, `forge-custom-ui`, `rest-api`, `svg`, `vitest`, `axe-core`, `eslint`, `github-actions`
+`atlassian-forge`, `jira`, `rovo`, `mcp`, `teamwork-graph`, `confluence`, `typescript`, `react`, `node.js`, `vite`, `graphql`, `cypher`, `jql`, `cql`, `forge-kvs`, `forge-custom-ui`, `rest-api`, `svg`, `vitest`, `axe-core`, `eslint`, `github-actions`, `merkle-tree`, `in-toto`, `slsa`
 
 ## Devpost: "Try it out" links
 
